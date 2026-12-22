@@ -8,7 +8,7 @@ internal sealed class MainWindow : Form
     private readonly MonitorLoop watcher;
     private readonly PendingStarts pending = new();
     private readonly List<ToolCard> cards = [];
-    private readonly ActionButton open = new("Tools-Ordner", "\uE8B7");
+    private readonly ActionButton open = new("Tools-Ordner", Ui.Folder);
     private readonly ActionButton reload = new("", "\uE72C");
     private readonly ActionButton[] tabs = [new("Alle"), new("Läuft"), new("Bereit"), new("Prüfen")];
     private readonly TextBox search = new()
@@ -39,7 +39,7 @@ internal sealed class MainWindow : Form
             catch (InvalidOperationException) { /* Closing */ }
         });
         Text = "SimulatorSeatControl";
-        Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+        Icon = Icon.ExtractIcon(Environment.ProcessPath!, 0, D(48));
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.None;
         BackColor = Ui.Canvas;
@@ -60,6 +60,8 @@ internal sealed class MainWindow : Form
         clear.BackColor = Ui.Card;
         clear.Click += (_, _) => { search.Clear(); search.Focus(); };
         search.TextChanged += (_, _) => Arrange(true);
+        search.GotFocus += (_, _) => Invalidate(searchBounds);
+        search.LostFocus += (_, _) => Invalidate(searchBounds);
         Controls.AddRange([open, reload]);
         for (int i = 0; i < tabs.Length; i++)
         {
@@ -212,7 +214,7 @@ internal sealed class MainWindow : Form
         g.FillRectangle(band, 0, 0, w, D(88));
         using var edge = new Pen(Ui.Edge);
         g.DrawLine(edge, 0, D(87), w, D(87));
-        if (Icon != null) g.DrawIcon(Icon, new Rectangle(D(28), D(21), D(46), D(46)));
+        if (Icon != null) g.DrawIcon(Icon, new Rectangle(D(28), D(20), D(48), D(48)));
         Ui.Text(g, Text, new Rectangle(D(88), D(15), w - D(342), D(33)), D(23), Ui.Ink, true);
         int running = cards.Count(c => c.Entry.State.Phase == Phase.Running);
         string sub = loading ? "Tools werden gesucht …" : cards.Count == 0 ? "Deine Simulator-Tools"
@@ -239,7 +241,7 @@ internal sealed class MainWindow : Form
         int mid = grid.Height / 2, width = grid.ClientSize.Width;
         Ui.Box(g, grid.ClientRectangle, D(16), Ui.Bar, Ui.Edge);
         bool filtered = cards.Count > 0;
-        string glyph = problem != null ? "\uE7BA" : filtered ? "\uE721" : "\uE8B7";
+        string glyph = problem != null ? "\uE7BA" : filtered ? "\uE721" : Ui.Folder;
         string title = loading ? "Tools werden gesucht …" : problem != null ? "Ordner nicht lesbar" :
             filtered ? "Keine passenden Tools" : "Dein erstes Tool hinzufügen";
         string hint = problem ?? (filtered ? "Ändere die Suche oder den Filter." :

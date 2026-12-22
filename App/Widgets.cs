@@ -45,6 +45,16 @@ internal static class Ui
         bool bold = false, bool center = false, bool symbol = false, bool right = false)
     {
         if (bounds.Width < 1 || bounds.Height < 1) return;
+        if (symbol && value == Folder)
+        {
+            float x = bounds.Left + (bounds.Width - pixels) / 2f, y = bounds.Top + (bounds.Height - pixels) / 2f;
+            PointF P(float a, float b) => new(x + pixels * a / 20, y + pixels * b / 20);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var outline = new Pen(color, pixels * 0.085f) { LineJoin = LineJoin.Round };
+            g.DrawPolygon(outline, new PointF[] { P(1, 3), P(8, 3), P(10.5f, 6), P(19, 6), P(19, 17), P(1, 17) });
+            g.DrawLine(outline, P(1, 8.5f), P(19, 8.5f));
+            return;
+        }
         string family = symbol ? "Segoe MDL2 Assets" : bold ? "Segoe UI Semibold" : "Segoe UI";
         using var font = new Font(family, pixels, GraphicsUnit.Pixel);
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
@@ -53,6 +63,8 @@ internal static class Ui
         if (right) flags |= TextFormatFlags.Right;
         TextRenderer.DrawText(g, value, font, bounds, color, flags);
     }
+
+    public const string Folder = "folder";
 
     public static Color Status(Phase phase) => phase switch
     {
@@ -94,7 +106,7 @@ internal sealed class ActionButton : Button
     {
         int D(int n) => this.Px(n);
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? Ui.Canvas);
+        g.Clear(BackColor);
         var (bg, fg, edge) = Kind switch
         {
             ButtonStyle.Primary => (hot ? Color.FromArgb(151, 226, 255) : Ui.Blue, Ui.Canvas, Ui.Blue),
@@ -138,7 +150,7 @@ internal sealed class ToolCard : Control
         try
         {
             if (source != null && !source.StartsWith(@"\\") && File.Exists(source))
-                icon = Icon.ExtractAssociatedIcon(source);
+                icon = Icon.ExtractIcon(source, 0, this.Px(32)) ?? Icon.ExtractAssociatedIcon(source);
         }
         catch (Exception) { /* Initials are the fallback for inaccessible application icons. */ }
 
@@ -187,13 +199,21 @@ internal sealed class ToolCard : Control
         Ui.Box(g, ClientRectangle, D(15), Ui.Card,
             state.Phase == Phase.Running ? Color.FromArgb(38, 86, 87) : Ui.Edge);
         var tile = new Rectangle(D(18), D(19), D(48), D(48));
-        Ui.Box(g, tile, D(12), Ui.Hover);
+        var tint = icon != null || tool.IsUrl || tool.Name.Length == 0 ? Ui.Blue : (tool.Name[0] % 5) switch
+        {
+            0 => Color.FromArgb(188, 165, 255),
+            1 => Ui.Green,
+            2 => Ui.Amber,
+            3 => Color.FromArgb(255, 162, 191),
+            _ => Ui.Blue
+        };
+        Ui.Box(g, tile, D(12), icon != null ? Ui.Hover : Color.FromArgb(28, tint));
         if (icon != null) g.DrawIcon(icon, Rectangle.Inflate(tile, -D(8), -D(8)));
         else if (tool.IsUrl)
             Ui.Text(g, "\uE774", tile, D(23), Ui.Blue, center: true, symbol: true);
         else
             Ui.Text(g, tool.Name[..Math.Min(2, tool.Name.Length)].ToUpperInvariant(), tile,
-                D(17), Ui.Blue, true, true);
+                D(17), tint, true, true);
 
         Ui.Text(g, tool.Name, new Rectangle(D(80), D(17), Width - D(129), D(27)), D(17), Ui.Ink, true);
         Ui.Text(g, tool.Caption, new Rectangle(D(80), D(44), Width - D(102), D(22)), D(13), Ui.Muted);

@@ -9,7 +9,9 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        ApplicationConfiguration.Initialize();
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
         if (args is ["--probe"])
         {
             Probe();
@@ -166,10 +168,17 @@ internal static class Program
             var other = tool with { Watch = duplicate, Target = duplicate };
             Check(new Processes([other]).Inspect(other).Phase == Phase.Ready,
                 "same EXE name in another folder does not match");
+            string steam = Path.Combine(root, "Simulator.url");
+            File.WriteAllText(steam, "URL=steam://rungameid/1250410");
+            Shortcuts.SetOverride(steam, probe);
+            var launcher = new Shortcuts(root).Read().Single(t => t.IsUrl);
+            Check(new Processes([launcher]).Inspect(launcher).Window == external.Window,
+                "launcher mapping finds the running application window");
+            File.Delete(steam);
             dashboard.Activate();
             Action()!.PerformClick();
             Check(Wait(() => !IsIconic(external.Window)), "Fokus restores the minimized window");
-            Console.WriteLine("Foreground granted by Windows: " + (GetForegroundWindow() == external.Window));
+            Check(Wait(() => GetForegroundWindow() == external.Window), "Fokus brings window to foreground");
             Check(Process.GetProcessesByName(Path.GetFileNameWithoutExtension(probe)).Length == 1,
                 "Fokus did not start a second instance");
             child.CloseMainWindow();
@@ -204,28 +213,37 @@ internal static class Program
                 new State(phase, 1, phase == Phase.Running ? 1 : 0));
         Entry[] examples = [
             Example("Audio Mixer", "Mixer.exe", Phase.Running),
+            Example("Charts", "Charts.exe", Phase.Ready),
             Example("Checklist", "Checklist.exe", Phase.Ready),
+            Example("Flight Tracker", "Tracker.exe", Phase.Running),
             Example("Flugplanung", "FlightPlan.exe", Phase.Ready),
             Example("Ground Services", "Ground.exe", Phase.Ready),
             Example("Radio Panel", "Radio.exe", Phase.Running),
-            new(new Tool(Path.Combine(folder, "Wetterkarte.url"), "https://example.org", null), new(Phase.Unknown))
+            Example("Traffic", "Traffic.exe", Phase.Ready),
+            new(new Tool(Path.Combine(folder, "Wetterkarte.url"), "https://wetter.example", null), new(Phase.Unknown))
         ];
         form.Render(examples);
         Capture("Beispiel");
         var grid = form.Controls.OfType<Panel>().Single();
         int Count() => grid.Controls.OfType<ToolCard>().Count(c => c.Visible);
-        Check(Count() == 6, "six dashboard cards");
+        Check(Count() == 9, "nine dashboard cards");
         var search = form.Controls.OfType<TextBox>().Single();
         search.Text = "RADIO";
         Check(Count() == 1, "case-insensitive search");
         search.Clear();
         form.Controls.OfType<Button>().Single(b => b.Text.StartsWith("Läuft")).PerformClick();
-        Check(Count() == 2, "running filter");
+        Check(Count() == 3, "running filter");
         form.Controls.OfType<Button>().Single(b => b.Text.StartsWith("Alle")).PerformClick();
         form.ClientSize = new Size(740, 540);
         Capture("Kompakt");
         Check(grid.VerticalScroll.Visible && !grid.HorizontalScroll.Visible,
             "narrow layout scrolls vertically only");
+        grid.AutoScrollPosition = new Point(0, 1000);
+        search.Text = "traffic";
+        Check(Count() == 1 && grid.AutoScrollPosition.Y == 0 && !grid.VerticalScroll.Visible,
+            "search resets scroll position");
+        search.Clear();
+        Check(Count() == 9 && grid.VerticalScroll.Visible, "all cards return after clearing search");
         form.Close();
     }
 }
