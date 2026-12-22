@@ -59,7 +59,7 @@ internal static class DashboardLayout
     public static int Columns(int available, int gap, int dpi, int zoom, bool symbols)
     {
         int D(int n) => (int)Math.Round(n * dpi / 96d);
-        int pitch = symbols ? D(130) : Math.Clamp((available + gap) / 7, D(138), D(276));
+        int pitch = symbols ? D(122) : Math.Clamp((available + gap) / 7, D(138), D(276));
         return Math.Max(1, (available + gap) / Math.Max(1, pitch * zoom / 100));
     }
 }

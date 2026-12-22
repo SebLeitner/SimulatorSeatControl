@@ -213,6 +213,11 @@ internal static class Program
         void Capture(string name)
         {
             Application.DoEvents();
+            var content = form.Controls.OfType<Panel>().Single();
+            Check(form.Controls.Cast<Control>().Where(c => c.Visible).All(c => form.ClientRectangle.Contains(c.Bounds))
+                && content.Controls.OfType<ToolCard>().Where(c => c.Visible)
+                    .All(c => c.Left >= 0 && c.Right <= content.ClientSize.Width),
+                $"no horizontal overflow in {name}");
             using var image = new Bitmap(form.Width, form.Height);
             form.DrawToBitmap(image, new Rectangle(Point.Empty, form.Size));
             image.Save($"TestResults/{name}.png", System.Drawing.Imaging.ImageFormat.Png);
@@ -239,7 +244,7 @@ internal static class Program
         foreach (int dpi in new[] { 96, 120, 144 })
             Check(DashboardLayout.Columns(1918 - 36 * dpi / 96, 10 * dpi / 96, dpi, 100, false) == 7,
                 $"seven columns at Full HD and {dpi} DPI");
-        form.ClientSize = new Size(1080, 504);
+        form.Size = new Size(1024, 540);
         form.Render(examples);
         Capture("Beispiel");
         var grid = form.Controls.OfType<Panel>().Single();
@@ -271,12 +276,18 @@ internal static class Program
         search.Clear();
         Check(Count() == 13 && grid.VerticalScroll.Visible, "all cards return after clearing search");
 
-        form.ClientSize = new Size(1080, 504);
+        form.Size = new Size(1024, 540);
+        zoom.Value = 100;
+        zoom.Value = 70;
+        Check(VisibleCards().All(c => c.Top == 0 || c.Top > c.Height) &&
+            VisibleCards().Count(c => c.Top == 0) > 7, "slider fits more tiles");
         zoom.Value = 100;
         var old = VisibleCards();
         form.Reorder(old[0], old[3]);
         form.Render(examples);
         Check(VisibleCards()[3] == old[0], "custom order persists through polling");
+        Check(VisibleCards().Select(c => c.Entry.Tool.Link).Distinct().Count() == 13,
+            "reordering preserves all shortcuts");
         var categorized = examples.Select((item, i) => item with { Tool = item.Tool with
         {
             Link = Path.Combine(folder, i < 8 ? "Flug und Cockpit" : "Hilfsprogramme",

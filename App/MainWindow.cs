@@ -49,7 +49,8 @@ internal sealed partial class MainWindow : Form
         KeyPreview = true;
         SetStyle(ControlStyles.ResizeRedraw, true);
         MinimumSize = new Size(D(712), D(480));
-        ClientSize = new Size(D(1080), D(720));
+        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Size = new Size(Math.Min(area.Width, D(1220)), Math.Min(area.Height, D(666)));
 
         open.BackColor = reload.BackColor = Ui.Bar;
         open.AccessibleName = "Tools-Ordner";

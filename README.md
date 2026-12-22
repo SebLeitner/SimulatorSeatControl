@@ -1,8 +1,8 @@
 # SimulatorSeatControl
 
-Lokaler Launcher für deine Simulator-Tools auf Windows x64. Jede Verknüpfung bekommt eine Karte. Wenn das Programm läuft, wird aus **Starten** automatisch **Fokus**.
+Lokaler Launcher für deine Simulator-Tools auf Windows x64. Jede Verknüpfung wird zu einer anklickbaren Kachel. Wenn das Programm läuft, wird aus **Starten** automatisch **Fokus**.
 
-![SimulatorSeatControl mit neun Beispielkarten und den Aktionen Starten und Fokus](https://raw.githubusercontent.com/SebLeitner/SimulatorSeatControl/main/docs/Beispiel.png)
+![SimulatorSeatControl in der kompakten Ansicht und den Aktionen Starten und Fokus](https://raw.githubusercontent.com/SebLeitner/SimulatorSeatControl/main/docs/Beispiel.png)
 
 *Beispielansicht mit Testdaten. Für installierte Programme verwendet die App nach Möglichkeit deren Symbole.*
 
@@ -14,16 +14,28 @@ Lokaler Launcher für deine Simulator-Tools auf Windows x64. Jede Verknüpfung b
 
 Der Import kopiert Verknüpfungen und überspringt vorhandene Dateinamen. Du kannst die Kopien in `Tools` jederzeit umbenennen oder entfernen. Die Ansicht aktualisiert sich alle zwei Sekunden. **F5** liest alles neu ein. **Strg+F** sucht nach Tool oder EXE, **Esc** setzt Suche und Filter zurück.
 
+## Ansichten und Reihenfolge
+
+- **Kompakt** zeigt alle Tools zusammen. Auf einem Full-HD-Monitor passen bei maximiertem Fenster und 100 % Kachelgröße üblicherweise sieben Kacheln in eine Reihe. Kürzere Namen entstehen automatisch, zum Beispiel wird „Radio - Verknüpfung.lnk“ als „Radio“ angezeigt. Der Dateiname bleibt erhalten.
+- **Symbole** zeigt die Tools in kleineren Gruppen. Lege dafür bei Bedarf direkt in `Tools` Unterordner an, etwa `Tools\Cockpit` und `Tools\Hardware`. Verknüpfungen direkt in `Tools` stehen dann unter „Allgemein“. Ohne Unterordner bleibt alles in einer Gruppe. Die Suche findet auch Kategorien.
+- **Kachelgröße** unten rechts regelt die Größe von 70 bis 150 %. Ein Klick auf die Prozentzahl stellt 100 % wieder her.
+- Ziehe eine Kachel auf eine andere, um ihre Position zu übernehmen. In der Symbolansicht sortierst du innerhalb derselben Gruppe. Um die Kategorie zu ändern, verschiebe die Verknüpfung im Explorer. Bei einer manuellen Prozesszuordnung ggf. auch die passende Textdatei im jeweiligen Unterordner `Status` mitnehmen.
+- **Rechtsklick** oder **Umschalt+F10** öffnet die Optionen. „Alphabetisch sortieren“ hebt die eigene Reihenfolge auf. Ansicht, Größe und Reihenfolge werden in `Tools\Status\layout.json` gespeichert.
+
+![Symbolansicht mit Beispielgruppen](https://raw.githubusercontent.com/SebLeitner/SimulatorSeatControl/main/docs/Symbole.png)
+
 ## Starten und wechseln
+
+Klicke auf die gesamte Kachel oder nutze die Leertaste. Der Hinweis beim Überfahren zeigt den vollständigen Namen, den Pfad und Details zum Status.
 
 | Anzeige | Verhalten |
 | --- | --- |
-| Bereit | **Starten** öffnet die Windows-Verknüpfung mit ihren Argumenten und ihrem Arbeitsordner. |
+| Starten (blau) | **Starten** öffnet die Windows-Verknüpfung mit ihren Argumenten und ihrem Arbeitsordner. |
 | Startet … | Ein zweiter Start ist kurz gesperrt. Bei bekannter EXE bis zur Erkennung, höchstens zwölf Sekunden. |
-| Läuft | Auf **Fokus** oder die Karte klicken, um das Programm nach vorn zu holen. Ein minimiertes Fenster wird wiederhergestellt. |
-| Läuft · kein Fenster | **Fokus** ist deaktiviert. Bei Hintergrundprogrammen das Symbol im Infobereich der Taskleiste prüfen. |
-| Status offen | Der Start ist möglich. Der Status lässt sich aktuell nicht sicher ermitteln und Mehrfachstarts sind möglich. |
-| Verknüpfung prüfen | Ziel oder Link ist nicht lesbar. Details stehen im Hinweis beim Überfahren der Karte mit der Maus. |
+| Fokus | Ein Klick holt das laufende Programm nach vorn. Ein minimiertes Fenster wird wiederhergestellt. |
+| Aktiv | Das Tool läuft ohne erkennbares Hauptfenster. Ein Klick startet es kein zweites Mal. Bei Hintergrundprogrammen das Symbol im Infobereich der Taskleiste prüfen. |
+| Starten (gelb) | Der Start ist möglich. Der Status lässt sich aktuell nicht sicher ermitteln und Mehrfachstarts sind möglich. |
+| Prüfen | Ziel oder Link ist nicht lesbar. Details stehen im Hinweis beim Überfahren der Karte mit der Maus. |
 
 SimulatorSeatControl erkennt auch Programme, die schon vor ihm gestartet wurden. Dazu vergleicht es den vollständigen EXE-Pfad in der aktuellen Windows-Sitzung. Bei mehreren Instanzen hat ein sichtbares Hauptfenster Vorrang. Verschiedene Startparameter derselben EXE unterscheiden keine Instanzen. Windows kann den Fokuswechsel einschränken. Dann erscheint ein Hinweis am unteren Fensterrand.
 
@@ -31,9 +43,9 @@ SimulatorSeatControl erkennt auch Programme, die schon vor ihm gestartet wurden.
 
 Wenn die Verknüpfung zunächst einen Launcher öffnet, kannst du über **⋯ → Prozess zuordnen** die EXE des eigentlichen Programms wählen. Beispiel für den MSFS 2020 über Steam: Die Steam-Verknüpfung startet das Spiel, während die Zuordnung zu `FlightSimulator.exe` den Status und den Fokus steuert. Der Start bleibt unverändert. **⋯ → Automatische Erkennung** entfernt die Zuordnung.
 
-Die Zuordnung steht lokal in `Tools\Status\<Dateiname der Verknüpfung>.txt`. Nach dem Umbenennen einer Verknüpfung bei Bedarf neu zuordnen. Ohne eindeutige EXE, etwa bei Browser-Tabs oder gemeinsam genutzten Skript-Interpretern, bleibt der Status offen. Eine Zuordnung zum Browser selbst würde dessen Fenster erfassen.
+Die Zuordnung steht lokal unter `Status\<Dateiname der Verknüpfung>.txt` im Ordner der Verknüpfung. Nach dem Umbenennen einer Verknüpfung bei Bedarf neu zuordnen. Ohne eindeutige EXE, etwa bei Browser-Tabs oder gemeinsam genutzten Skript-Interpretern, bleibt der Status offen. Eine Zuordnung zum Browser selbst würde dessen Fenster erfassen.
 
-- Unterstützt werden `.lnk` sowie `.url` mit HTTP, HTTPS, `steam://rungameid/<ID>` oder `steam://run/<ID>`. Weitere Unterordner und direkt hineinkopierte Programme werden ignoriert.
+- Unterstützt werden `.lnk` sowie `.url` mit HTTP, HTTPS, `steam://rungameid/<ID>` oder `steam://run/<ID>`. Tiefere Unterordner, der reservierte Ordner `Status`, Verzeichnisverknüpfungen und direkt hineinkopierte Programme werden ignoriert.
 - Der Launcher startet nur auf Klick. Beim Schließen bleiben alle gestarteten Programme geöffnet. Keine Netzwerkfreigabe oder Servereinrichtung erforderlich.
 - Für ein Update die Anwendung schließen und die EXE ersetzen. Den eigenen Ordner `Tools` behalten.
 

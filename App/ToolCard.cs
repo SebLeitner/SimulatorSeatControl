@@ -151,7 +151,7 @@ internal sealed class ToolCard : Button
         string glyph = state.Phase switch
         {
             Phase.Ready => "\uE768", Phase.Running when state.CanFocus => "\uE740",
-            Phase.Running => "\uE81C", Phase.Starting => "\uE823", _ => "\uE7BA"
+            Phase.Running => "●", Phase.Starting => "\uE823", _ => "\uE7BA"
         };
         Color color = state.Phase == Phase.Ready ? Ui.Blue : Ui.Status(state.Phase);
         if (symbols)
@@ -159,7 +159,7 @@ internal sealed class ToolCard : Button
             int size = Math.Max(D(18), Z(22));
             var badge = new Rectangle(tile.Right - size / 2, tile.Bottom - size + Z(3), size, size);
             Ui.Box(g, badge, size / 2, surface, Ui.Edge);
-            Ui.Text(g, glyph, badge, Math.Max(D(11), Z(12)), color, center: true, symbol: true);
+            Ui.Text(g, glyph, badge, Math.Max(D(11), Z(12)), color, center: true, symbol: glyph != "●");
         }
         else
         {
@@ -168,7 +168,7 @@ internal sealed class ToolCard : Button
             using var face = new Font("Segoe UI Semibold", textSize, GraphicsUnit.Pixel);
             int length = TextRenderer.MeasureText(g, Text, face, Size.Empty, TextFormatFlags.NoPadding).Width + D(3);
             int x = (Width - length - textSize - D(6)) / 2;
-            Ui.Text(g, glyph, new Rectangle(x, top, textSize + D(2), line), textSize, color, center: true, symbol: true);
+            Ui.Text(g, glyph, new Rectangle(x, top, textSize + D(2), line), textSize, color, center: true, symbol: glyph != "●");
             Ui.Text(g, Text, new Rectangle(x + textSize + D(6), top, length, line), textSize, color, true);
         }
     }
