@@ -1,0 +1,14 @@
+# Local installation and user-specific Windows shortcuts
+Tools/
+*.lnk
+*.url
+
+# .NET and IDE output
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+dist/
+TestResults/
