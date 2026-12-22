@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="App/SimulatorSeatControl.csproj" />
+  <Project Path="tests/SeatControl.Tests.csproj" />
+</Solution>
