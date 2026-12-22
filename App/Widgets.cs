@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Drawing.Drawing2D;
 
 namespace SeatControl;
@@ -67,7 +68,9 @@ internal enum ButtonStyle { Normal, Primary, Focus, Flat, Selected }
 
 internal sealed class ActionButton : Button
 {
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal ButtonStyle Kind { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal string Glyph { get; set; }
     private bool hot;
 
