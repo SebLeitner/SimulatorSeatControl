@@ -2,6 +2,10 @@
 
 Lokaler Launcher für deine Simulator-Tools auf Windows x64. Jede Verknüpfung bekommt eine Karte. Wenn das Programm läuft, wird aus **Starten** automatisch **Fokus**.
 
+![SimulatorSeatControl mit neun Beispielkarten und den Aktionen Starten und Fokus](https://raw.githubusercontent.com/SebLeitner/SimulatorSeatControl/main/docs/Beispiel.png)
+
+*Beispielansicht mit Testdaten. Für installierte Programme verwendet die App nach Möglichkeit deren Symbole.*
+
 ## In drei Schritten loslegen
 
 1. Bei GitHub anmelden und unter [Actions · Windows x64](https://github.com/SebLeitner/SimulatorSeatControl/actions/workflows/windows.yml) den letzten erfolgreichen Lauf auf `main` öffnen. Unter **Artifacts** das Paket **SimulatorSeatControl-win-x64** herunterladen. Das zweite Artefakt enthält Beispielansichten.
