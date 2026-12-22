@@ -32,10 +32,15 @@ internal sealed class Processes
     private readonly HashSet<string> unreadable = new(Paths);
     private readonly string? scanError;
 
-    public Processes(IEnumerable<Tool> tools)
+    public Processes(IEnumerable<Tool> tools) : this(tools, ImagePath) { }
+
+    internal Processes(IEnumerable<Tool> tools, Func<int, string?> readPath)
     {
         var wanted = tools.Where(t => t.Watch != null).Select(t => t.Watch!).ToHashSet(Paths);
         if (wanted.Count == 0) return;
+        var byName = wanted.Where(p => !Path.IsPathFullyQualified(p)).ToHashSet(Paths);
+        var paths = wanted.Where(p => Path.IsPathFullyQualified(p)).ToHashSet(Paths);
+        var pathNames = paths.Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(Paths);
         var names = wanted.Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(Paths);
         using var self = Process.GetCurrentProcess();
         int session = self.SessionId;
@@ -57,26 +62,42 @@ internal sealed class Processes
                 {
                     name = process.ProcessName;
                     if (!names.Contains(name) || process.SessionId != session) continue;
-                    string? path = ImagePath(process.Id);
+                    string file = name + ".exe";
+                    if (byName.Contains(file))
+                    {
+                        // This explicit mapping works even when Windows denies file and image-path access.
+                        running[file] = running.ContainsKey(file)
+                            ? new State(Phase.Running, Hint: "Mehrere Prozesse mit diesem Namen. Fokus ist nicht eindeutig.")
+                            : WindowState(process);
+                    }
+                    if (!pathNames.Contains(name)) continue;
+                    string? path = readPath(process.Id);
                     if (path == null)
                     {
                         unreadable.Add(name);
                         continue;
                     }
-                    if (!wanted.Contains(path)) continue;
-                    nint window = process.MainWindowHandle;
-                    if (!running.ContainsKey(path) || window != 0)
-                        running[path] = new State(Phase.Running, process.Id, window,
-                            window == 0 ? "Kein sichtbares Hauptfenster. Sieh im Infobereich der Taskleiste nach."
-                                        : $"Zum Fenster wechseln · PID {process.Id}");
+                    if (!paths.Contains(path)) continue;
+                    State found = WindowState(process);
+                    if (!running.ContainsKey(path) || found.CanFocus) running[path] = found;
                 }
                 catch (Exception e) when (e is Win32Exception or InvalidOperationException or NotSupportedException)
                 {
-                    // May have exited, or Windows denied access. Never infer a match from the name.
+                    // May have exited, or Windows denied access. Keep path matches strict.
                     if (name != null) unreadable.Add(name);
                 }
             }
         }
+    }
+
+    private static State WindowState(Process process)
+    {
+        nint window;
+        try { window = process.MainWindowHandle; }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException) { window = 0; }
+        return new State(Phase.Running, process.Id, window,
+            window == 0 ? "Kein sichtbares Hauptfenster. Sieh im Infobereich der Taskleiste nach."
+                        : $"Zum Fenster wechseln · PID {process.Id}");
     }
 
     public State Inspect(Tool tool)
@@ -91,16 +112,32 @@ internal sealed class Processes
             return new State(Phase.Unknown, Hint: "Über das Menü ⋯ kannst du die EXE für die Statuserkennung wählen.");
         if (scanError != null || unreadable.Contains(Path.GetFileNameWithoutExtension(tool.Watch)))
             return new State(Phase.Unknown, Hint: scanError ?? "Windows gibt den Prozesspfad nicht frei.");
-        if (tool.HasOverride && !File.Exists(tool.Watch))
+        if (tool.HasOverride && !tool.ByName && !File.Exists(tool.Watch))
             return new State(Phase.Unknown, Hint: $"Zugeordnete EXE nicht gefunden.\n{tool.Watch}");
         return new State(Phase.Ready, Hint: "Über die Verknüpfung starten");
+    }
+
+    private static bool StillMatches(Tool tool, int pid)
+    {
+        if (tool.Watch == null) return false;
+        if (!tool.ByName) return Paths.Equals(ImagePath(pid), tool.Watch);
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            using var self = Process.GetCurrentProcess();
+            return process.SessionId == self.SessionId && Paths.Equals(process.ProcessName + ".exe", tool.Watch);
+        }
+        catch (Exception e) when (e is ArgumentException or Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     public static void Focus(Tool tool, State state)
     {
         nint window = state.Window;
         GetWindowThreadProcessId(window, out int pid);
-        if (!state.CanFocus || pid != state.Pid || tool.Watch == null || !Paths.Equals(ImagePath(pid), tool.Watch))
+        if (!state.CanFocus || pid != state.Pid || !StillMatches(tool, pid))
             throw new InvalidOperationException("Das Fenster ist nicht mehr verfügbar. Bitte erneut versuchen.");
 
         const int restore = 9;

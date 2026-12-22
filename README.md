@@ -37,11 +37,17 @@ Klicke auf die gesamte Kachel oder nutze die Leertaste. Der Hinweis beim Überfa
 | Starten (gelb) | Der Start ist möglich. Der Status lässt sich aktuell nicht sicher ermitteln und Mehrfachstarts sind möglich. |
 | Prüfen | Ziel oder Link ist nicht lesbar. Details stehen im Hinweis beim Überfahren der Karte mit der Maus. |
 
-SimulatorSeatControl erkennt auch Programme, die schon vor ihm gestartet wurden. Dazu vergleicht es den vollständigen EXE-Pfad in der aktuellen Windows-Sitzung. Bei mehreren Instanzen hat ein sichtbares Hauptfenster Vorrang. Verschiedene Startparameter derselben EXE unterscheiden keine Instanzen. Windows kann den Fokuswechsel einschränken. Dann erscheint ein Hinweis am unteren Fensterrand.
+SimulatorSeatControl erkennt auch Programme, die schon vor ihm gestartet wurden. Standardmäßig vergleicht es den vollständigen EXE-Pfad in der aktuellen Windows-Sitzung. Bei mehreren Instanzen hat ein sichtbares Hauptfenster Vorrang. Verschiedene Startparameter derselben EXE unterscheiden keine Instanzen. Windows kann den Fokuswechsel einschränken. Dann erscheint ein Hinweis am unteren Fensterrand.
+
+### MSFS 2020 über Xbox, Microsoft Store oder Steam
+
+Wenn Windows beim Auswählen von `FlightSimulator.exe` den Zugriff verweigert, den Dateidialog schließen. **Rechtsklick auf die Simulator-Kachel → MSFS 2020 zuordnen** genügt. Die Zuordnung funktioniert auch bei ausgeschaltetem Simulator. Weder Administratorrechte noch Änderungen an Dateiberechtigungen sind dafür nötig.
+
+Die Kachel startet weiterhin die vorhandene Verknüpfung, zum Beispiel ein Startskript oder einen Steam-Link. Nur die Erkennung verwendet bei dieser Option den exakten Prozessnamen `FlightSimulator.exe` in der aktuellen Windows-Sitzung. Der Installationspfad spielt dabei keine Rolle. Andere Programme mit demselben Namen können daher ebenfalls erkannt werden. Bei mehreren Treffern bleibt der Fokuswechsel gesperrt. **Rechtsklick → Automatische Erkennung** entfernt die Auswahl.
 
 ### Launcher, Steam und Skripte
 
-Wenn die Verknüpfung zunächst einen Launcher öffnet, kannst du über **⋯ → Prozess zuordnen** die EXE des eigentlichen Programms wählen. Beispiel für den MSFS 2020 über Steam: Die Steam-Verknüpfung startet das Spiel, während die Zuordnung zu `FlightSimulator.exe` den Status und den Fokus steuert. Der Start bleibt unverändert. **⋯ → Automatische Erkennung** entfernt die Zuordnung.
+Wenn die Verknüpfung zunächst einen Launcher öffnet, kannst du über **⋯ → Prozess zuordnen** die EXE des eigentlichen Programms wählen. Der Start bleibt unverändert. **⋯ → Automatische Erkennung** entfernt die Zuordnung.
 
 Die Zuordnung steht lokal unter `Status\<Dateiname der Verknüpfung>.txt` im Ordner der Verknüpfung. Nach dem Umbenennen einer Verknüpfung bei Bedarf neu zuordnen. Ohne eindeutige EXE, etwa bei Browser-Tabs oder gemeinsam genutzten Skript-Interpretern, bleibt der Status offen. Eine Zuordnung zum Browser selbst würde dessen Fenster erfassen.
 

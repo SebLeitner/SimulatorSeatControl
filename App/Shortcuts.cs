@@ -20,6 +20,7 @@ internal sealed record Tool(
             return name;
         }
     }
+    public bool ByName => HasOverride && Watch != null && !Path.IsPathFullyQualified(Watch);
     public bool IsUrl => Path.GetExtension(Link).Equals(".url", StringComparison.OrdinalIgnoreCase);
     public string Caption => Watch != null ? Path.GetFileName(Watch)
         : IsUrl && Target != null ? new Uri(Target).Host
@@ -111,11 +112,20 @@ internal sealed class Shortcuts(string folder)
     private static string OverridePath(string link) =>
         Path.Combine(Path.GetDirectoryName(link)!, "Status", Path.GetFileName(link) + ".txt");
 
+    // A name mapping is opt-in. It is an observation key, never an executable to launch.
+    internal const string Msfs2020 = "name:FlightSimulator.exe";
+    private static bool IsNameMapping(string value) =>
+        value.StartsWith("name:", StringComparison.OrdinalIgnoreCase) && value.Length > 9
+        && value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+        && value[5..].IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+
     private static Tool ApplyOverride(Tool tool)
     {
         var path = OverridePath(tool.Link);
         if (!File.Exists(path)) return tool;
         string exe = File.ReadAllText(path).Trim();
+        if (IsNameMapping(exe))
+            return tool with { HasOverride = true, Watch = exe[5..] };
         bool valid = Path.IsPathFullyQualified(exe) && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
         return tool with { HasOverride = true, Watch = valid ? Path.GetFullPath(exe) : null };
     }
@@ -128,10 +138,11 @@ internal sealed class Shortcuts(string folder)
             if (File.Exists(path)) File.Delete(path);
             return;
         }
-        if (!Path.IsPathFullyQualified(exe) || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        bool byName = IsNameMapping(exe);
+        if (!byName && (!Path.IsPathFullyQualified(exe) || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Bitte eine EXE-Datei auswählen.");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, Path.GetFullPath(exe));
+        File.WriteAllText(path, byName ? exe : Path.GetFullPath(exe));
     }
 
     public static void Launch(Tool tool)

@@ -106,6 +106,10 @@ internal static class Program
         Check(new Processes(entries).Inspect(entries[1]).Phase == Phase.Unknown, "no invented browser status");
         Shortcuts.SetOverride(game, exe);
         Check(list.Read()[2].Watch == exe && list.Read()[2].HasOverride, "custom process mapping");
+        Shortcuts.SetOverride(game, Shortcuts.Msfs2020);
+        Tool msfs = new Shortcuts(folder).Read()[2];
+        Check(msfs.ByName && msfs.Watch == "FlightSimulator.exe" && msfs.Target == entries[2].Target,
+            "MSFS preset persists across restarts without changing launch target");
         Shortcuts.SetOverride(game, null);
         Check(list.Read()[2].Watch == null && !list.Read()[2].HasOverride, "remove process mapping");
         File.WriteAllText(web, "URL=file:///C:/Windows/cmd.exe");
@@ -184,6 +188,21 @@ internal static class Program
             var launcher = new Shortcuts(root).Read().Single(t => t.IsUrl);
             Check(new Processes([launcher]).Inspect(launcher).Window == external.Window,
                 "launcher mapping finds the running application window");
+            Shortcuts.SetOverride(steam, "name:" + Path.GetFileName(probe));
+            var named = new Shortcuts(root).Read().Single(t => t.IsUrl);
+            int pathRequests = 0;
+            string? Deny(int _) { pathRequests++; return null; }
+            var byName = new Processes([named], Deny).Inspect(named);
+            Check(byName.CanFocus && byName.Pid == child.Id && pathRequests == 0,
+                "explicit name mapping detects window without opening EXE or querying its path");
+            Check(new Processes([launcher], Deny).Inspect(launcher).Phase == Phase.Unknown && pathRequests > 0,
+                "ordinary path mapping never falls back to name when access is denied");
+            var both = new Processes([named, launcher]);
+            Check(both.Inspect(named).CanFocus && both.Inspect(launcher).CanFocus,
+                "independent name and path mappings coexist");
+            Shortcuts.SetOverride(path, "name:" + Path.GetFileName(probe));
+            Check(Wait(() => Action()?.Entry.Tool.ByName == true && Action()!.Entry.State.CanFocus),
+                "live dashboard switches to name mapping for focus");
             File.Delete(steam);
             dashboard.Activate();
             Action()!.PerformClick();
@@ -194,6 +213,9 @@ internal static class Program
             child.CloseMainWindow();
             Check(Wait(() => child.HasExited && Action() is { Text: "Starten", CanActivate: true }),
                 "external exit restores Starten");
+            Check(new Processes([named], Deny).Inspect(named).Phase == Phase.Ready,
+                "name mapping is ready after exit without requiring a readable EXE");
+            Shortcuts.SetOverride(path, null);
             File.Delete(path);
             Check(Wait(() => Action() == null), "dashboard detects removal without restart");
         }

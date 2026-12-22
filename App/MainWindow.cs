@@ -229,6 +229,13 @@ internal sealed partial class MainWindow : Form
     private void ShowMenu(Tool tool, Control anchor)
     {
         menu.Items.Clear();
+        var simulator = new ToolStripMenuItem("MSFS 2020 zuordnen")
+        {
+            Checked = tool.ByName && string.Equals(tool.Watch, "FlightSimulator.exe", StringComparison.OrdinalIgnoreCase),
+            ToolTipText = "FlightSimulator.exe anhand des Prozessnamens erkennen. Die Startverknüpfung bleibt erhalten."
+        };
+        simulator.Click += (_, _) => SetOverride(tool, Shortcuts.Msfs2020);
+        menu.Items.Add(simulator);
         menu.Items.Add("Prozess zuordnen …", null, (_, _) =>
         {
             using var dialog = new OpenFileDialog
@@ -254,7 +261,12 @@ internal sealed partial class MainWindow : Form
 
     private void SetOverride(Tool tool, string? exe)
     {
-        try { Shortcuts.SetOverride(tool.Link, exe); watcher.Signal(); }
+        try
+        {
+            Shortcuts.SetOverride(tool.Link, exe);
+            watcher.Signal();
+            if (exe == Shortcuts.Msfs2020) Notify("MSFS 2020 zugeordnet · FlightSimulator.exe");
+        }
         catch (Exception e) { Error(e); }
     }
 

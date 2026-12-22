@@ -24,7 +24,7 @@ internal sealed class ToolCard : Button
         BackColor = Ui.Canvas;
         Entry = entry;
         var tool = entry.Tool;
-        var source = tool.Watch ?? (tool.IsUrl ? null : tool.Target);
+        var source = tool.ByName ? null : tool.Watch ?? (tool.IsUrl ? null : tool.Target);
         try
         {
             if (source != null && !source.StartsWith(@"\\") && File.Exists(source))
