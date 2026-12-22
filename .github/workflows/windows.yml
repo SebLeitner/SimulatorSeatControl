@@ -1,0 +1,49 @@
+name: Windows x64
+on:
+  push:
+    branches: [main]
+    paths: ['**.cs', '**.csproj', '**.props', '**.slnx', '**.ico', 'scripts/**', 'README.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build, Windows-Tests und portables Paket
+        shell: pwsh
+        run: ./scripts/publish.ps1
+      - name: Start des entpackten Programms prüfen
+        shell: pwsh
+        run: |
+          Expand-Archive dist/SimulatorSeatControl-win-x64.zip -DestinationPath dist/smoke
+          $app = Start-Process ./dist/smoke/SimulatorSeatControl.exe -PassThru
+          try {
+            for ($n = 0; $n -lt 60; $n++) {
+              Start-Sleep -Milliseconds 500
+              $app.Refresh()
+              if ($app.HasExited) { throw 'Anwendung vorzeitig beendet.' }
+              if ($app.MainWindowTitle -eq 'SimulatorSeatControl' -and (Test-Path dist/smoke/Tools)) { break }
+            }
+            if ($n -eq 60) { throw 'Hauptfenster oder Tools-Ordner fehlt.' }
+          } finally {
+            if (!$app.HasExited) { $app.Kill() }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimulatorSeatControl-win-x64
+          path: dist/smoke/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oberflaeche
+          path: TestResults/*.png
+          if-no-files-found: error
