@@ -67,8 +67,8 @@ internal enum ButtonStyle { Normal, Primary, Focus, Flat, Selected }
 
 internal sealed class ActionButton : Button
 {
-    public ButtonStyle Kind { get; set; }
-    public string Glyph { get; set; }
+    internal ButtonStyle Kind { get; set; }
+    internal string Glyph { get; set; }
     private bool hot;
 
     public ActionButton(string caption, string glyph = "", ButtonStyle kind = ButtonStyle.Normal)
