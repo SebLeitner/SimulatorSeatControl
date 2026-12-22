@@ -2,13 +2,13 @@ using System.Diagnostics;
 
 namespace SeatControl;
 
-internal sealed class MainWindow : Form
+internal sealed partial class MainWindow : Form
 {
     private readonly string folder;
     private readonly MonitorLoop watcher;
     private readonly PendingStarts pending = new();
     private readonly List<ToolCard> cards = [];
-    private readonly ActionButton open = new("Tools-Ordner", Ui.Folder);
+    private readonly ActionButton open = new("", Ui.Folder);
     private readonly ActionButton reload = new("", "\uE72C");
     private readonly ActionButton[] tabs = [new("Alle"), new("Läuft"), new("Bereit"), new("Prüfen")];
     private readonly TextBox search = new()
@@ -32,6 +32,7 @@ internal sealed class MainWindow : Form
     public MainWindow(string folder, bool monitor = true)
     {
         this.folder = folder;
+        settings = DashboardSettings.Load(folder);
         watcher = new MonitorLoop(folder, (entries, error) =>
         {
             if (!IsHandleCreated || IsDisposed) return;
@@ -51,10 +52,11 @@ internal sealed class MainWindow : Form
         ClientSize = new Size(D(1080), D(720));
 
         open.BackColor = reload.BackColor = Ui.Bar;
+        open.AccessibleName = "Tools-Ordner";
         open.Click += (_, _) => OpenFolder();
         reload.AccessibleName = "Aktualisieren";
         reload.Click += (_, _) => RefreshTools();
-        tips.SetToolTip(open, folder);
+        tips.SetToolTip(open, "Tools-Ordner öffnen\n" + folder);
         tips.SetToolTip(reload, "Jetzt aktualisieren (F5)");
         clear.AccessibleName = "Suche leeren";
         clear.BackColor = Ui.Card;
@@ -78,12 +80,7 @@ internal sealed class MainWindow : Form
             else if (cards.Count == 0) OpenFolder();
             else { filter = 0; search.Clear(); Arrange(true); }
         };
-        AllowDrop = true;
-        DragEnter += (_, e) =>
-        {
-            if (DroppedLinks(e).Length > 0) e.Effect = DragDropEffects.Copy;
-        };
-        DragDrop += (_, e) => Import(DroppedLinks(e));
+        InitDashboard();
         Resize += (_, _) => Arrange();
         DpiChanged += (_, _) => BeginInvoke(() => Arrange());
         Shown += (_, _) => { Arrange(); if (monitor) watcher.Start(); };
@@ -95,7 +92,8 @@ internal sealed class MainWindow : Form
 
     internal void Render(Entry[] entries, string? error = null)
     {
-        if (IsDisposed) return;
+        if (IsDisposed || dragging != null) return;
+        entries = settings.Sorted(folder, entries);
         loading = false;
         updated = DateTime.Now;
         problem = error;
@@ -116,7 +114,7 @@ internal sealed class MainWindow : Form
             var merged = item with { State = pending.Merge(item.Tool, item.State, now) };
             if (rebuild)
             {
-                var card = new ToolCard(merged, ActivateTool, ShowMenu);
+                var card = new ToolCard(merged, ActivateTool, ShowMenu, BeginReorder);
                 grid.Controls.Add(card);
                 cards.Add(card);
             }
@@ -144,66 +142,8 @@ internal sealed class MainWindow : Form
         if (filter != 0 && filter != Group(state)) return false;
         string term = search.Text.Trim();
         return tool.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
-            || tool.Caption.Contains(term, StringComparison.CurrentCultureIgnoreCase);
-    }
-
-    private void Arrange(bool resetScroll = false)
-    {
-        if (layoutBusy || IsDisposed) return;
-        layoutBusy = true;
-        try
-        {
-            int w = ClientSize.Width, margin = D(28), gap = D(16);
-            reload.SetBounds(w - margin - D(42), D(23), D(42), D(42));
-            open.SetBounds(reload.Left - D(158), D(23), D(148), D(42));
-            bool populated = cards.Count > 0;
-            string[] names = ["Alle", "Läuft", "Bereit", "Prüfen"];
-            int x = margin;
-            for (int i = 0; i < tabs.Length; i++)
-            {
-                var tab = tabs[i];
-                int count = i == 0 ? cards.Count : cards.Count(c => Group(c.Entry.State) == i);
-                tab.Text = $"{names[i]}  {count}";
-                tab.Kind = i == filter ? ButtonStyle.Selected : ButtonStyle.Flat;
-                tab.Visible = populated;
-                tab.SetBounds(x, D(108), D(i == 0 ? 80 : 92), D(38));
-                tab.Invalidate();
-                x = tab.Right + D(4);
-            }
-            int sw = Math.Min(D(258), Math.Max(D(154), w - margin - x - gap));
-            searchBounds = new Rectangle(w - margin - sw, D(107), sw, D(40));
-            search.Visible = populated;
-            clear.Visible = populated && search.Text.Length != 0;
-            search.SetBounds(searchBounds.Left + D(39), searchBounds.Top + (D(40) - search.PreferredHeight) / 2,
-                sw - D(78), search.PreferredHeight);
-            clear.SetBounds(searchBounds.Right - D(36), D(111), D(30), D(31));
-
-            int top = D(populated ? 166 : 112);
-            grid.SetBounds(margin, top, Math.Max(1, w - 2 * margin), Math.Max(1, ClientSize.Height - top - D(48)));
-            if (resetScroll) grid.AutoScrollPosition = Point.Empty;
-            var shown = cards.Where(Matches).ToList();
-            int h = D(154);
-            int cols = Math.Max(1, (grid.Width + gap) / (D(307) + gap));
-            int HeightFor(int columns) => Math.Max(0, ((shown.Count + columns - 1) / columns) * (h + gap) - gap);
-            bool scroll = HeightFor(cols) > grid.Height;
-            int usable = grid.Width - (scroll ? SystemInformation.VerticalScrollBarWidth + D(5) : 0);
-            cols = Math.Max(1, (usable + gap) / (D(307) + gap));
-            int width = (usable - (cols - 1) * gap) / cols;
-            grid.SuspendLayout();
-            grid.AutoScrollMinSize = new Size(0, HeightFor(cols));
-            int y = grid.AutoScrollPosition.Y;
-            foreach (var card in cards) card.Visible = Matches(card);
-            for (int i = 0; i < shown.Count; i++)
-                shown[i].SetBounds(i % cols * (width + gap), y + i / cols * (h + gap), width, h);
-
-            emptyAction.Visible = shown.Count == 0 && !loading;
-            emptyAction.Text = problem != null ? "Erneut versuchen" : populated ? "Alle anzeigen" : "Ordner öffnen";
-            emptyAction.SetBounds((grid.Width - D(168)) / 2, grid.Height / 2 + D(56), D(168), D(40));
-            grid.ResumeLayout();
-            grid.Invalidate();
-            Invalidate();
-        }
-        finally { layoutBusy = false; }
+            || tool.Caption.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+            || Category(card).Contains(term, StringComparison.CurrentCultureIgnoreCase);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -211,15 +151,16 @@ internal sealed class MainWindow : Form
         var g = e.Graphics;
         int w = ClientSize.Width, h = ClientSize.Height;
         using var band = new SolidBrush(Ui.Bar);
-        g.FillRectangle(band, 0, 0, w, D(88));
+        int height = D(twoLines ? 117 : 66);
+        g.FillRectangle(band, 0, 0, w, height);
         using var edge = new Pen(Ui.Edge);
-        g.DrawLine(edge, 0, D(87), w, D(87));
-        if (Icon != null) g.DrawIcon(Icon, new Rectangle(D(28), D(20), D(48), D(48)));
-        Ui.Text(g, Text, new Rectangle(D(88), D(15), w - D(342), D(33)), D(23), Ui.Ink, true);
+        g.DrawLine(edge, 0, height - 1, w, height - 1);
+        if (Icon != null) g.DrawIcon(Icon, new Rectangle(D(18), D(14), D(38), D(38)));
+        Ui.Text(g, Text, new Rectangle(D(67), D(8), D(188), D(27)), D(17), Ui.Ink, true);
         int running = cards.Count(c => c.Entry.State.Phase == Phase.Running);
         string sub = loading ? "Tools werden gesucht …" : cards.Count == 0 ? "Deine Simulator-Tools"
             : $"{running} von {cards.Count} {(cards.Count == 1 ? "Tool" : "Tools")} aktiv";
-        Ui.Text(g, sub, new Rectangle(D(89), D(47), w - D(342), D(24)), D(14), Ui.Muted);
+        Ui.Text(g, sub, new Rectangle(D(68), D(34), D(185), D(21)), D(12), Ui.Muted);
         if (cards.Count > 0)
         {
             Ui.Box(g, searchBounds, D(10), Ui.Card, search.Focused ? Ui.Blue : Ui.Edge);
@@ -228,9 +169,9 @@ internal sealed class MainWindow : Form
         }
         string left = notice ?? (problem != null ? "Ordner nicht verfügbar" :
             loading ? "Suche läuft …" : $"Zuletzt geprüft um {updated:HH:mm:ss} Uhr");
-        Ui.Text(g, left, new Rectangle(D(30), h - D(47), w - D(316), D(46)), D(13),
+        Ui.Text(g, left, new Rectangle(D(20), h - D(44), w - D(360), D(44)), D(13),
             notice != null ? Ui.Amber : Ui.Muted);
-        Ui.Text(g, "Verknüpfungen hierher ziehen", new Rectangle(w - D(288), h - D(47), D(258), D(46)),
+        Ui.Text(g, "Kachelgröße", new Rectangle(scale.Left - D(100), h - D(44), D(94), D(44)),
             D(13), Ui.Muted, right: true);
     }
 
@@ -300,6 +241,13 @@ internal sealed class MainWindow : Form
             .Enabled = tool.HasOverride;
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Im Ordner anzeigen", null, (_, _) => OpenFolder(tool.Link));
+        menu.Items.Add("Alphabetisch sortieren", null, (_, _) =>
+        {
+            settings.Order.Clear();
+            SaveLayout();
+            Render(cards.Select(c => c.Entry).OrderBy(e => Path.GetFileName(e.Tool.Link),
+                StringComparer.CurrentCultureIgnoreCase).ThenBy(e => e.Tool.Link, StringComparer.OrdinalIgnoreCase).ToArray());
+        }).Enabled = settings.Order.Count > 0;
         menu.Show(anchor, new Point(0, anchor.Height));
     }
 
@@ -373,7 +321,7 @@ internal sealed class MainWindow : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { watcher.Signal(quit: true); menu.Dispose(); tips.Dispose(); }
+        if (disposing) { watcher.Signal(quit: true); saveTimer.Dispose(); menu.Dispose(); tips.Dispose(); }
         base.Dispose(disposing);
     }
 }

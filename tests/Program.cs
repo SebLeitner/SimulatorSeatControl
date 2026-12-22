@@ -67,9 +67,20 @@ internal static class Program
         Check(list.Read().Length == 0 && Directory.Exists(folder), "first run creates Tools");
         File.WriteAllText(Path.Combine(folder, "ignored.exe"), "");
         File.WriteAllText(Path.Combine(folder, "ignored.lnk.txt"), "");
-        Directory.CreateDirectory(Path.Combine(folder, "nested"));
-        File.WriteAllText(Path.Combine(folder, "nested", "ignored.lnk"), "");
-        Check(list.Read().Length == 0, "only top-level .lnk and .url");
+        var category = Directory.CreateDirectory(Path.Combine(folder, "Funk")).FullName;
+        var extra = Directory.CreateDirectory(Path.Combine(category, "nested")).FullName;
+        var reserved = Directory.CreateDirectory(Path.Combine(folder, "Status")).FullName;
+        File.WriteAllText(Path.Combine(extra, "ignored.lnk"), "");
+        File.WriteAllText(Path.Combine(reserved, "ignored.url"), "");
+        Check(list.Read().Length == 0, "only root and first-level categories, no Status");
+        var nestedLink = Path.Combine(category, "Funk - Verknüpfung.lnk");
+        Link(nestedLink, exe, folder);
+        var nested = list.Read().Single();
+        Check(nested.Name == "Funk" && nested.Link == nestedLink, "clean display title preserves link");
+        Shortcuts.SetOverride(nestedLink, exe);
+        Check(list.Read().Single().HasOverride, "per-category process mapping");
+        File.Delete(nestedLink);
+        Check(list.Read().Length == 0, "category removal detected");
         string link = Path.Combine(folder, "A Test.lnk");
         Link(link, exe, folder);
         var tool = list.Read().Single();
@@ -148,18 +159,17 @@ internal static class Program
         using var dashboard = new MainWindow(folder);
         dashboard.Show();
         var grid = dashboard.Controls.OfType<Panel>().Single();
-        Button? Action() => grid.Controls.OfType<ToolCard>().SingleOrDefault()?.Controls
-            .OfType<Button>().Single(b => b.Text != "");
-        Check(Wait(() => Action() is { Text: "Starten", Enabled: true }), "initial start button");
+        ToolCard? Action() => grid.Controls.OfType<ToolCard>().SingleOrDefault();
+        Check(Wait(() => Action() is { Text: "Starten", CanActivate: true }), "initial start button");
         Action()!.PerformClick();
-        Check(!Action()!.Enabled, "start button locks immediately");
+        Check(!Action()!.CanActivate, "start button locks immediately");
         var marker = Path.Combine(root, "ready.txt");
         Check(Wait(() => File.Exists(marker) && new FileInfo(marker).Length > 0),
             "real .lnk starts program with arguments and working directory");
         using var child = Process.GetProcessById(int.Parse(File.ReadAllText(marker)));
         try
         {
-            Check(Wait(() => Action() is { Text: "Fokus", Enabled: true }), "running switches to Fokus");
+            Check(Wait(() => Action() is { Text: "Fokus", CanActivate: true }), "running switches to Fokus");
             var external = new Processes([tool]).Inspect(tool);
             Check(external.CanFocus && external.Pid == child.Id && IsIconic(external.Window),
                 "independent scan finds minimized window by full EXE path");
@@ -182,7 +192,7 @@ internal static class Program
             Check(Process.GetProcessesByName(Path.GetFileNameWithoutExtension(probe)).Length == 1,
                 "Fokus did not start a second instance");
             child.CloseMainWindow();
-            Check(Wait(() => child.HasExited && Action() is { Text: "Starten", Enabled: true }),
+            Check(Wait(() => child.HasExited && Action() is { Text: "Starten", CanActivate: true }),
                 "external exit restores Starten");
             File.Delete(path);
             Check(Wait(() => Action() == null), "dashboard detects removal without restart");
@@ -208,32 +218,48 @@ internal static class Program
             image.Save($"TestResults/{name}.png", System.Drawing.Imaging.ImageFormat.Png);
         }
         Capture("Leer");
-        Entry Example(string name, string exe, Phase phase) =>
+        Entry Example(string name, string exe, Phase phase, bool tray = false) =>
             new(new Tool(Path.Combine(folder, name + ".lnk"), exe, exe),
-                new State(phase, 1, phase == Phase.Running ? 1 : 0));
+                new State(phase, 1, phase == Phase.Running && !tray ? 1 : 0));
         Entry[] examples = [
             Example("Audio Mixer", "Mixer.exe", Phase.Running),
+            Example("Bodenfunk", "GroundRadio.exe", Phase.Running, true),
             Example("Charts", "Charts.exe", Phase.Ready),
             Example("Checklist", "Checklist.exe", Phase.Ready),
             Example("Flight Tracker", "Tracker.exe", Phase.Running),
             Example("Flugplanung", "FlightPlan.exe", Phase.Ready),
+            Example("Gerätesteuerung", "Controls.exe", Phase.Running, true),
             Example("Ground Services", "Ground.exe", Phase.Ready),
             Example("Radio Panel", "Radio.exe", Phase.Running),
+            Example("Sensoren", "Sensors.exe", Phase.Running, true),
+            Example("Tablet", "Tablet.exe", Phase.Running, true),
             Example("Traffic", "Traffic.exe", Phase.Ready),
             new(new Tool(Path.Combine(folder, "Wetterkarte.url"), "https://wetter.example", null), new(Phase.Unknown))
         ];
+        foreach (int dpi in new[] { 96, 120, 144 })
+            Check(DashboardLayout.Columns(1918 - 36 * dpi / 96, 10 * dpi / 96, dpi, 100, false) == 7,
+                $"seven columns at Full HD and {dpi} DPI");
+        form.ClientSize = new Size(1080, 504);
         form.Render(examples);
         Capture("Beispiel");
         var grid = form.Controls.OfType<Panel>().Single();
-        int Count() => grid.Controls.OfType<ToolCard>().Count(c => c.Visible);
-        Check(Count() == 9, "nine dashboard cards");
+        ToolCard[] VisibleCards() => grid.Controls.OfType<ToolCard>().Where(c => c.Visible)
+            .OrderBy(c => c.Top).ThenBy(c => c.Left).ToArray();
+        int Count() => VisibleCards().Length;
+        Check(Count() == 13 && VisibleCards().Select(c => c.Top).Distinct().Count() == 2,
+            "13 cards in two rows");
+        Check(VisibleCards()[1].Text == "Aktiv" && !VisibleCards()[1].CanActivate,
+            "background-only tool has no dead focus button");
         var search = form.Controls.OfType<TextBox>().Single();
         search.Text = "RADIO";
-        Check(Count() == 1, "case-insensitive search");
+        Check(Count() == 2, "search includes hidden EXE names");
         search.Clear();
-        form.Controls.OfType<Button>().Single(b => b.Text.StartsWith("Läuft")).PerformClick();
-        Check(Count() == 3, "running filter");
-        form.Controls.OfType<Button>().Single(b => b.Text.StartsWith("Alle")).PerformClick();
+        Button ButtonNamed(string text) => form.Controls.OfType<Button>().Single(b => b.Text.StartsWith(text));
+        ButtonNamed("Läuft").PerformClick();
+        Check(Count() == 7, "running filter");
+        ButtonNamed("Alle").PerformClick();
+        var zoom = form.Controls.OfType<TrackBar>().Single();
+        zoom.Value = 150;
         form.ClientSize = new Size(740, 540);
         Capture("Kompakt");
         Check(grid.VerticalScroll.Visible && !grid.HorizontalScroll.Visible,
@@ -243,7 +269,42 @@ internal static class Program
         Check(Count() == 1 && grid.AutoScrollPosition.Y == 0 && !grid.VerticalScroll.Visible,
             "search resets scroll position");
         search.Clear();
-        Check(Count() == 9 && grid.VerticalScroll.Visible, "all cards return after clearing search");
+        Check(Count() == 13 && grid.VerticalScroll.Visible, "all cards return after clearing search");
+
+        form.ClientSize = new Size(1080, 504);
+        zoom.Value = 100;
+        var old = VisibleCards();
+        form.Reorder(old[0], old[3]);
+        form.Render(examples);
+        Check(VisibleCards()[3] == old[0], "custom order persists through polling");
+        var categorized = examples.Select((item, i) => item with { Tool = item.Tool with
+        {
+            Link = Path.Combine(folder, i < 8 ? "Flug und Cockpit" : "Hilfsprogramme",
+                Path.GetFileName(item.Tool.Link))
+        }}).ToArray();
+        ButtonNamed("Symbole").PerformClick();
+        form.Render(categorized);
+        Capture("Symbole");
+        Check(grid.Controls.OfType<Label>().Count(l => l.Visible) == 2, "two folder headings");
+        search.Text = "hilfsprogramme";
+        Check(Count() == 5, "search by category");
+        search.Clear();
+        var tiles = VisibleCards();
+        form.Reorder(tiles[0], tiles[1]);
+        form.Reorder(tiles[0], tiles[10]);
+        Check(VisibleCards()[1] == tiles[0], "sort within folder without moving links between categories");
+        zoom.Value = 75;
         form.Close();
+        using var reopened = new MainWindow(folder, monitor: false);
+        reopened.Show();
+        reopened.Render(categorized);
+        var panel = reopened.Controls.OfType<Panel>().Single();
+        Check(reopened.Controls.OfType<TrackBar>().Single().Value == 75 &&
+            panel.Controls.OfType<Label>().Count(l => l.Visible) == 2 &&
+            panel.Controls.OfType<ToolCard>().Single(c => c.TabIndex == 1).Entry == categorized[0],
+            "size, view and order restored after restart");
+        reopened.Close();
+        File.WriteAllText(Path.Combine(folder, "Status", "layout.json"), "{");
+        Check(DashboardSettings.Load(folder).Zoom == 100, "malformed settings fall back to defaults");
     }
 }

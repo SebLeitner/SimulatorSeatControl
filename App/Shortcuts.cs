@@ -9,7 +9,17 @@ namespace SeatControl;
 internal sealed record Tool(
     string Link, string? Target, string? Watch, bool HasOverride = false, string? Error = null)
 {
-    public string Name => Path.GetFileNameWithoutExtension(Link);
+    public string Name
+    {
+        get
+        {
+            var name = Path.GetFileNameWithoutExtension(Link);
+            foreach (var suffix in new[] { " - Verknüpfung", " – Verknüpfung", " - Shortcut" })
+                if (name.Length > suffix.Length && name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    return name[..^suffix.Length].TrimEnd();
+            return name;
+        }
+    }
     public bool IsUrl => Path.GetExtension(Link).Equals(".url", StringComparison.OrdinalIgnoreCase);
     public string Caption => Watch != null ? Path.GetFileName(Watch)
         : IsUrl && Target != null ? new Uri(Target).Host
@@ -24,9 +34,14 @@ internal sealed class Shortcuts(string folder)
     public Tool[] Read(bool reload = false)
     {
         if (reload) cache.Clear();
-        var files = Directory.CreateDirectory(folder).GetFiles()
+        var root = Directory.CreateDirectory(folder);
+        var categories = root.EnumerateDirectories()
+            .Where(d => !d.Name.Equals("Status", StringComparison.OrdinalIgnoreCase)
+                && (d.Attributes & FileAttributes.ReparsePoint) == 0);
+        var files = root.EnumerateFiles().Concat(categories.SelectMany(ReadCategory))
             .Where(f => Supported(f.FullName))
-            .OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            .OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToArray();
         var current = files.Select(f => f.FullName).ToHashSet();
         foreach (var old in cache.Keys.Where(k => !current.Contains(k)).ToArray())
             cache.Remove(old);
@@ -53,6 +68,12 @@ internal sealed class Shortcuts(string folder)
             }
         }
         return result.ToArray();
+    }
+
+    private static FileInfo[] ReadCategory(DirectoryInfo directory)
+    {
+        try { return directory.GetFiles(); }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException) { return []; }
     }
 
     public static bool Supported(string path) =>
