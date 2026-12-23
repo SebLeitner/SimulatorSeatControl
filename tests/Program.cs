@@ -27,6 +27,7 @@ internal static class Program
             TestLinks(folder, probe);
             TestWindow(root, folder, probe);
             TestDashboard(folder);
+            TestMonitorLock(folder);
             Console.WriteLine($"{passed} checks passed.");
         }
         finally
@@ -226,6 +227,40 @@ internal static class Program
         }
     }
 
+    private static void TestMonitorLock(string folder)
+    {
+        var main = new Rectangle(0, 0, 3840, 2160);
+        var left = new Rectangle(-1920, 0, 1920, 1040);
+        Check(MonitorLock.Overlaps(main, new Rectangle(-10, 10, 20, 20))
+            && !MonitorLock.Overlaps(main, new Rectangle(-100, 0, 100, 100)),
+            "MonitorLock detects partial overlap but not a touching edge");
+        Check(MonitorLock.Fit(new Rectangle(2000, 900, 2600, 1400), left) == left,
+            "MonitorLock fits oversized windows on negative-coordinate monitor");
+        Check(MonitorLock.Translate(new Rectangle(100, 200, 500, 300), main, left)
+            == new Rectangle(-1820, 200, 500, 300), "MonitorLock translates to another monitor");
+        Check(MonitorLock.IsAllowed("FlightSimulator", [])
+            && MonitorLock.IsAllowed("flightsimulator2024.EXE", [])
+            && MonitorLock.IsAllowed("BeyondATC", ["BeyondATC.exe"])
+            && !MonitorLock.IsAllowed("FlightSimulatorHelper", [])
+            && !MonitorLock.IsAllowed("BeyondATC.Other", ["BeyondATC.exe"]),
+            "MonitorLock exact executable exceptions include MSFS and its own windows");
+        using var guard = new MonitorLock(_ => { }, _ => { });
+        Check(!guard.Active && !guard.Start("nonexistent-display", []) && !guard.Active,
+            "MonitorLock is off by default and unavailable monitor is rejected");
+        var settings = DashboardSettings.Load(folder);
+        settings.ProtectedMonitor = "test-display";
+        settings.MonitorExceptions = ["BeyondATC.exe"];
+        settings.Save(folder);
+        var restored = DashboardSettings.Load(folder);
+        Check(restored.ProtectedMonitor == "test-display" && restored.MonitorExceptions.SequenceEqual(["BeyondATC.exe"]),
+            "MonitorLock selection and exceptions persist, without automatic activation");
+        using var form = new MainWindow(folder, monitor: false);
+        form.Show();
+        Check(form.Controls.OfType<Button>().Any(b => b.Text == "Lock aus" && b.Visible),
+            "MonitorLock toggle is visible and initially off");
+        form.Close();
+    }
+
     private static void TestDashboard(string folder)
     {
         Directory.CreateDirectory("TestResults");
@@ -341,3 +376,4 @@ internal static class Program
         Check(DashboardSettings.Load(folder).Zoom == 100, "malformed settings fall back to defaults");
     }
 }
+

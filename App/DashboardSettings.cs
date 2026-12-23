@@ -9,6 +9,8 @@ internal sealed class DashboardSettings
     public int Zoom { get; set; } = 100;
     public bool Symbols { get; set; }
     public List<string> Order { get; set; } = [];
+    public string? ProtectedMonitor { get; set; }
+    public List<string> MonitorExceptions { get; set; } = [];
 
     private static string FileName(string folder) => Path.Combine(folder, "Status", "layout.json");
 
@@ -21,6 +23,8 @@ internal sealed class DashboardSettings
             var settings = JsonSerializer.Deserialize<DashboardSettings>(File.ReadAllText(path)) ?? new();
             settings.Zoom = Math.Clamp(settings.Zoom, Minimum, Maximum);
             settings.Order = (settings.Order ?? []).Where(k => !string.IsNullOrEmpty(k))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            settings.MonitorExceptions = (settings.MonitorExceptions ?? []).Where(p => !string.IsNullOrWhiteSpace(p))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             return settings;
         }
@@ -63,3 +67,4 @@ internal static class DashboardLayout
         return Math.Max(1, (available + gap) / Math.Max(1, pitch * zoom / 100));
     }
 }
+
