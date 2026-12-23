@@ -33,6 +33,7 @@ internal sealed partial class MainWindow : Form
     {
         this.folder = folder;
         settings = DashboardSettings.Load(folder);
+        monitorLock = new MonitorLock(OnLockStopped, Notify);
         watcher = new MonitorLoop(folder, (entries, error) =>
         {
             if (!IsHandleCreated || IsDisposed) return;
@@ -82,6 +83,7 @@ internal sealed partial class MainWindow : Form
             else { filter = 0; search.Clear(); Arrange(true); }
         };
         InitDashboard();
+        InitMonitorLock();
         Resize += (_, _) => Arrange();
         DpiChanged += (_, _) => BeginInvoke(() => Arrange());
         Shown += (_, _) => { Arrange(); if (monitor) watcher.Start(); };
@@ -334,7 +336,8 @@ internal sealed partial class MainWindow : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { watcher.Signal(quit: true); saveTimer.Dispose(); menu.Dispose(); tips.Dispose(); }
+        if (disposing) { watcher.Signal(quit: true); monitorLock.Dispose(); lockMenu.Dispose(); saveTimer.Dispose(); menu.Dispose(); tips.Dispose(); }
         base.Dispose(disposing);
     }
 }
+

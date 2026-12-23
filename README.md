@@ -24,6 +24,27 @@ Der Import kopiert Verknüpfungen und überspringt vorhandene Dateinamen. Du kan
 
 ![Symbolansicht mit Beispielgruppen](https://raw.githubusercontent.com/SebLeitner/SimulatorSeatControl/main/docs/Symbole.png)
 
+## MonitorLock (Soft Lock)
+
+Mit **Lock aus / Lock an** oben in der Leiste reservierst du einen Bildschirm für den Simulator.
+Beim ersten Klick wählst du den Monitor anhand Gerätename, Auflösung und Desktopposition.
+Weitere Klicks schalten die Sperre ein oder aus. Über Rechtsklick kannst du den Monitor wechseln
+oder erlaubte EXE-Namen hinzufügen. Der gewählte Monitor und die Ausnahmen bleiben in den
+lokalen Einstellungen erhalten; die Sperre selbst ist bei jedem Programmstart zunächst aus.
+
+- Normale sichtbare Programmfenster, die den reservierten Bildschirm überlappen, werden nach
+  dem Loslassen der Maus auf ihren letzten freien Bildschirm zurückgeschoben. Neu geöffnete
+  Fenster werden auf einen freien Monitor verlegt. Wenn die Fläche zu klein ist, wird das
+  Fenster passend verkleinert, soweit die Anwendung das unterstützt.
+- MSFS 2020 und 2024 (auch vom Simulatorprozess erstellte Popouts) werden nie verschoben.
+  Eigene Panels anderer Prozesse lassen sich über die Ausnahmen zulassen.
+- Die Maus bleibt frei beweglich. Der Schutz greift nur bei laufendem SeatControl und mindestens
+  zwei Monitoren. Bei einer geänderten Bildschirmkonfiguration wird er deaktiviert.
+- Das ist keine echte Windows-Monitorsperre: Fenster können kurz sichtbar sein; Systemdialoge,
+  Toolfenster/Overlays, erhöhte Prozesse und manche Vollbildprogramme können ausgenommen sein
+  oder sich nicht zuverlässig verschieben lassen. Für einen vertraulichen Stream eine
+  Spiel-/Fensteraufnahme statt einer Bildschirmaufnahme verwenden.
+
 ## Starten und wechseln
 
 Klicke auf die gesamte Kachel oder nutze die Leertaste. Der Hinweis beim Überfahren zeigt den vollständigen Namen, den Pfad und Details zum Status.
@@ -71,3 +92,4 @@ dotnet run --project tests
 ```
 
 Die Tests erzeugen unter `TestResults` Beispielbilder mit fiktiven Tools und Statuswerten.
+

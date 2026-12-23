@@ -126,11 +126,12 @@ internal sealed partial class MainWindow
     {
         int w = ClientSize.Width;
         bool populated = cards.Count != 0;
-        twoLines = populated && w < D(1170);
+        twoLines = populated && w < D(1290);
         reload.SetBounds(w - margin - D(38), D(14), D(38), D(38));
         open.SetBounds(reload.Left - D(48), D(14), D(38), D(38));
         symbols.SetBounds(open.Left - D(118), D(14), D(104), D(38));
         compact.SetBounds(symbols.Left - D(109), D(14), D(104), D(38));
+        lockButton.SetBounds(compact.Left - D(106), D(14), D(100), D(38));
         symbols.Kind = settings.Symbols ? ButtonStyle.Selected : ButtonStyle.Flat;
         compact.Kind = settings.Symbols ? ButtonStyle.Flat : ButtonStyle.Selected;
         foreach (var button in new[] { symbols, compact })
@@ -154,7 +155,7 @@ internal sealed partial class MainWindow
             x = tab.Right + D(3);
         }
 
-        int right = twoLines ? w - margin : compact.Left - D(18);
+        int right = twoLines ? w - margin : lockButton.Left - D(18);
         int sw = Math.Min(D(258), Math.Max(D(116), right - x - D(6)));
         searchBounds = new Rectangle(right - sw, y, sw, D(38));
         search.Visible = populated;
@@ -241,3 +242,4 @@ internal sealed partial class MainWindow
         }
     }
 }
+
