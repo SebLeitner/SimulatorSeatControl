@@ -14,9 +14,34 @@ Lokaler Launcher für deine Simulator-Tools auf Windows x64. Jede Verknüpfung w
 
 Der Import kopiert Verknüpfungen und überspringt vorhandene Dateinamen. Du kannst die Kopien in `Tools` jederzeit umbenennen oder entfernen. Die Ansicht aktualisiert sich alle zwei Sekunden. **F5** liest alles neu ein. **Strg+F** sucht nach Tool oder EXE, **Esc** setzt Suche und Filter zurück.
 
+## Programme, Firefox-Favoriten und Ordner
+
+Ab Version 0.3.1 legt SimulatorSeatControl diese drei Ablagen neben der EXE an. Der Plusknopf rechts neben den Tabs fügt dem gewählten Bereich einen Eintrag hinzu.
+
+| Tab | Unterordner | Hinzufügen |
+| --- | --- | --- |
+| Programme | `Tools\Programme` | EXE oder Windows-Verknüpfung auswählen. Auch Steam-Spielstarts als .url sind möglich. |
+| Firefox-Favoriten | `Tools\Firefox` | Adresse mit https:// oder http:// eingeben, Adresse aus dem Browser hineinziehen oder eine .url ablegen. |
+| Ordner | `Tools\Ordner` | Einen Ordner auswählen, hineinziehen oder eine .lnk zum Ordner ablegen. |
+
+Die App erkennt den Typ am Ziel. Alte Links in `Tools` und vorhandene Kategorien bleiben an Ort und Stelle. Auch unter den drei neuen Ablagen ist je eine Kategorieebene möglich. Ein Beispiel ist `Tools\Firefox\Flugplanung\SimBrief.url`. Kopierte Links behalten ihre Argumente. Beim Import eines Ordners oder einer EXE entsteht eine Verknüpfung, die Originale bleiben unverändert.
+
+Webseiten öffnen in einem neuen Tab der installierten Firefox-Desktopversion. Die Favoritenliste ist lokal und unabhängig von der Lesezeichendatenbank des Browsers. Wird Firefox nicht gefunden, erscheint ein Hinweis. Ordner öffnen im Explorer. Im Kontextmenü kannst du für jede Kachel einen eigenen Anzeigenamen und ein Bild (PNG, ICO oder JPEG) wählen. Die Bilddatei bleibt am gewählten Ort.
+
+[Firefox-Favoriten ansehen](docs/Firefox.png) · [Ordner ansehen](docs/Ordner.png)
+
+## Startprofile
+
+1. **Startprofile → Neues Startprofil** öffnen und Namen eingeben, z. B. „A320“.
+2. In der Spalte **Start** gewünschte Programme, Webseiten und Ordner anhaken. **Hoch** und **Runter** bestimmen die Reihenfolge.
+3. Pro Eintrag optional eine Pause davor in Sekunden eintragen (0 bis 600). **Auf Prozess warten** hält den Ablauf nach dem Start an, bis die zugeordnete EXE läuft. Nach 120 Sekunden bricht der Ablauf mit einer Meldung ab. Das ist keine Prüfung, ob der Flug geladen ist.
+4. Mit **OK** speichern. Unter **Startprofile → Profilname → Starten** ausführen. Der Stoppknopf bricht ausstehende Schritte ab. Bereits geöffnete Programme bleiben aktiv.
+
+Erkannte laufende Programme werden übersprungen. Webseiten und Ordner öffnen bei jedem Profilstart. Bei gelbem Status ist ein Mehrfachstart möglich. Ein fehlender Link stoppt den Ablauf. Nach dem Verschieben oder Umbenennen einer Linkdatei die Auswahl im Profil aktualisieren. Eigene Anzeigenamen ändern die Zuordnung nicht.
+
 ## Ansichten und Reihenfolge
 
-- **Kompakt** zeigt alle Tools zusammen. Auf einem Full-HD-Monitor passen bei maximiertem Fenster und 100 % Kachelgröße üblicherweise sieben Kacheln in eine Reihe. Kürzere Namen entstehen automatisch, zum Beispiel wird „Radio - Verknüpfung.lnk“ als „Radio“ angezeigt. Der Dateiname bleibt erhalten.
+- **Kompakt** zeigt alle Einträge im aktuellen Tab zusammen. Auf einem Full-HD-Monitor passen bei maximiertem Fenster und 100 % Kachelgröße üblicherweise sieben Kacheln in eine Reihe. Kürzere Namen entstehen automatisch, zum Beispiel wird „Radio - Verknüpfung.lnk“ als „Radio“ angezeigt. Der Dateiname bleibt erhalten.
 - **Symbole** zeigt die Tools in kleineren Gruppen. Lege dafür bei Bedarf direkt in `Tools` Unterordner an, etwa `Tools\Cockpit` und `Tools\Hardware`. Verknüpfungen direkt in `Tools` stehen dann unter „Allgemein“. Ohne Unterordner bleibt alles in einer Gruppe. Die Suche findet auch Kategorien.
 - **Kachelgröße** unten rechts regelt die Größe von 70 bis 150 %. Ein Klick auf die Prozentzahl stellt 100 % wieder her.
 - Ziehe eine Kachel auf eine andere, um ihre Position zu übernehmen. In der Symbolansicht sortierst du innerhalb derselben Gruppe. Um die Kategorie zu ändern, verschiebe die Verknüpfung im Explorer. Bei einer manuellen Prozesszuordnung ggf. auch die passende Textdatei im jeweiligen Unterordner `Status` mitnehmen.
@@ -70,9 +95,9 @@ Die Kachel startet weiterhin die vorhandene Verknüpfung, zum Beispiel ein Start
 
 Wenn die Verknüpfung zunächst einen Launcher öffnet, kannst du über **⋯ → Prozess zuordnen** die EXE des eigentlichen Programms wählen. Der Start bleibt unverändert. **⋯ → Automatische Erkennung** entfernt die Zuordnung.
 
-Die Zuordnung steht lokal unter `Status\<Dateiname der Verknüpfung>.txt` im Ordner der Verknüpfung. Nach dem Umbenennen einer Verknüpfung bei Bedarf neu zuordnen. Ohne eindeutige EXE, etwa bei Browser-Tabs oder gemeinsam genutzten Skript-Interpretern, bleibt der Status offen. Eine Zuordnung zum Browser selbst würde dessen Fenster erfassen.
+Die Zuordnung steht lokal unter `Status\<Dateiname der Verknüpfung>.txt` im Ordner der Verknüpfung. Nach dem Umbenennen einer Verknüpfung bei Bedarf neu zuordnen. Ohne eindeutige EXE, etwa bei gemeinsam genutzten Skript-Interpretern, bleibt der Status offen. Für Webseiten und Ordner zeigt die App einfach „Öffnen“.
 
-- Unterstützt werden `.lnk` sowie `.url` mit HTTP, HTTPS, `steam://rungameid/<ID>` oder `steam://run/<ID>`. Tiefere Unterordner, der reservierte Ordner `Status`, Verzeichnisverknüpfungen und direkt hineinkopierte Programme werden ignoriert.
+- Unterstützt werden `.lnk` sowie `.url` mit HTTP, HTTPS, `steam://rungameid/<ID>` oder `steam://run/<ID>`. Tiefere Unterordner, der reservierte Ordner `Status`, symbolisch verknüpfte Verzeichnisse (Reparse Points) und direkt hineinkopierte Programme werden ignoriert.
 - Der Launcher startet nur auf Klick. Beim Schließen bleiben alle gestarteten Programme geöffnet. Keine Netzwerkfreigabe oder Servereinrichtung erforderlich.
 - Für ein Update die Anwendung schließen und die EXE ersetzen. Den eigenen Ordner `Tools` behalten.
 
@@ -92,4 +117,3 @@ dotnet run --project tests
 ```
 
 Die Tests erzeugen unter `TestResults` Beispielbilder mit fiktiven Tools und Statuswerten.
-
