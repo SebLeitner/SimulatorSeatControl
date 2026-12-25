@@ -76,12 +76,7 @@ internal sealed partial class MainWindow : Form
         Controls.AddRange([search, clear, grid]);
         grid.Controls.Add(emptyAction);
         grid.Paint += PaintEmpty;
-        emptyAction.Click += (_, _) =>
-        {
-            if (problem != null) RefreshTools();
-            else if (cards.Count == 0) OpenFolder();
-            else { filter = 0; search.Clear(); Arrange(true); }
-        };
+        InitShelves();
         InitDashboard();
         InitMonitorLock();
         Resize += (_, _) => Arrange();
@@ -118,6 +113,7 @@ internal sealed partial class MainWindow : Form
             if (rebuild)
             {
                 var card = new ToolCard(merged, ActivateTool, ShowMenu, BeginReorder);
+                card.Customize(settings.Titles.GetValueOrDefault(Key(item.Tool)), settings.Icons.GetValueOrDefault(Key(item.Tool)));
                 grid.Controls.Add(card);
                 cards.Add(card);
             }
@@ -142,9 +138,11 @@ internal sealed partial class MainWindow : Form
     private bool Matches(ToolCard card)
     {
         var (tool, state) = card.Entry;
+        if (tool.Kind != current) return false;
         if (filter != 0 && filter != Group(state)) return false;
         string term = search.Text.Trim();
-        return tool.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+        return card.Title.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+            || tool.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase)
             || tool.Caption.Contains(term, StringComparison.CurrentCultureIgnoreCase)
             || Category(card).Contains(term, StringComparison.CurrentCultureIgnoreCase);
     }
@@ -154,7 +152,7 @@ internal sealed partial class MainWindow : Form
         var g = e.Graphics;
         int w = ClientSize.Width, h = ClientSize.Height;
         using var band = new SolidBrush(Ui.Bar);
-        int height = D(twoLines ? 117 : 66);
+        int height = toolbarHeight;
         g.FillRectangle(band, 0, 0, w, height);
         using var edge = new Pen(Ui.Edge);
         g.DrawLine(edge, 0, height - 1, w, height - 1);
@@ -162,9 +160,9 @@ internal sealed partial class MainWindow : Form
         Ui.Text(g, Text, new Rectangle(D(67), D(8), D(188), D(27)), D(17), Ui.Ink, true);
         int running = cards.Count(c => c.Entry.State.Phase == Phase.Running);
         string sub = loading ? "Tools werden gesucht …" : cards.Count == 0 ? "Deine Simulator-Tools"
-            : $"{running} von {cards.Count} {(cards.Count == 1 ? "Tool" : "Tools")} aktiv";
+            : $"{running} von {cards.Count(c => c.Entry.Tool.Kind == Shelf.Programs)} Programme aktiv";
         Ui.Text(g, sub, new Rectangle(D(68), D(34), D(185), D(21)), D(12), Ui.Muted);
-        if (cards.Count > 0)
+        if (Populated)
         {
             Ui.Box(g, searchBounds, D(10), Ui.Card, search.Focused ? Ui.Blue : Ui.Edge);
             Ui.Text(g, "\uE721", new Rectangle(searchBounds.Left, searchBounds.Top, D(40), D(40)),
@@ -184,12 +182,12 @@ internal sealed partial class MainWindow : Form
         var g = e.Graphics;
         int mid = grid.Height / 2, width = grid.ClientSize.Width;
         Ui.Box(g, grid.ClientRectangle, D(16), Ui.Bar, Ui.Edge);
-        bool filtered = cards.Count > 0;
+        bool filtered = Populated;
         string glyph = problem != null ? "\uE7BA" : filtered ? "\uE721" : Ui.Folder;
         string title = loading ? "Tools werden gesucht …" : problem != null ? "Ordner nicht lesbar" :
-            filtered ? "Keine passenden Tools" : "Dein erstes Tool hinzufügen";
+            filtered ? "Keine Treffer" : AddCaption;
         string hint = problem ?? (filtered ? "Ändere die Suche oder den Filter." :
-            "Ziehe Verknüpfungen (.lnk oder .url) hierher oder lege sie im Tools-Ordner ab.");
+            $"Verknüpfung hierher ziehen oder in Tools\\{LibraryLinks.Names[(int)current]} ablegen.");
         var tile = new Rectangle((width - D(64)) / 2, mid - D(108), D(64), D(64));
         Ui.Box(g, tile, D(18), Color.FromArgb(22, 57, 78));
         Ui.Text(g, glyph, tile, D(30), Ui.Blue, center: true, symbol: true);
@@ -201,6 +199,12 @@ internal sealed partial class MainWindow : Form
     private void ActivateTool(Entry entry)
     {
         var (tool, displayed) = entry;
+        if (tool.Kind != Shelf.Programs)
+        {
+            try { Shortcuts.Launch(tool); }
+            catch (Exception e) { Error(e); }
+            return;
+        }
         try
         {
             // The process may have changed between the last poll and the user's click.
@@ -231,25 +235,37 @@ internal sealed partial class MainWindow : Form
     private void ShowMenu(Tool tool, Control anchor)
     {
         menu.Items.Clear();
-        var simulator = new ToolStripMenuItem("MSFS 2020 zuordnen")
+        menu.Items.Add("Anzeigename ändern …", null, (_, _) => Customize(tool, false));
+        menu.Items.Add("Symbol auswählen …", null, (_, _) => Customize(tool, true));
+        menu.Items.Add("Name und Symbol zurücksetzen", null, (_, _) =>
         {
-            Checked = tool.ByName && string.Equals(tool.Watch, "FlightSimulator.exe", StringComparison.OrdinalIgnoreCase),
-            ToolTipText = "FlightSimulator.exe anhand des Prozessnamens erkennen. Die Startverknüpfung bleibt erhalten."
-        };
-        simulator.Click += (_, _) => SetOverride(tool, Shortcuts.Msfs2020);
-        menu.Items.Add(simulator);
-        menu.Items.Add("Prozess zuordnen …", null, (_, _) =>
-        {
-            using var dialog = new OpenFileDialog
-            {
-                Title = "Welche EXE läuft nach dem Start?", Filter = "Programm (*.exe)|*.exe",
-                CheckFileExists = true, Multiselect = false
-            };
-            if (dialog.ShowDialog(this) == DialogResult.OK) SetOverride(tool, dialog.FileName);
+            settings.Titles.Remove(Key(tool));
+            settings.Icons.Remove(Key(tool));
+            ApplyStyle(tool);
         });
-        menu.Items.Add("Automatische Erkennung", null, (_, _) => SetOverride(tool, null))
-            .Enabled = tool.HasOverride;
         menu.Items.Add(new ToolStripSeparator());
+        if (tool.Kind == Shelf.Programs)
+        {
+            var simulator = new ToolStripMenuItem("MSFS 2020 zuordnen")
+            {
+                Checked = tool.ByName && string.Equals(tool.Watch, "FlightSimulator.exe", StringComparison.OrdinalIgnoreCase),
+                ToolTipText = "FlightSimulator.exe anhand des Prozessnamens erkennen. Die Startverknüpfung bleibt erhalten."
+            };
+            simulator.Click += (_, _) => SetOverride(tool, Shortcuts.Msfs2020);
+            menu.Items.Add(simulator);
+            menu.Items.Add("Prozess zuordnen …", null, (_, _) =>
+            {
+                using var dialog = new OpenFileDialog
+                {
+                    Title = "Welche EXE läuft nach dem Start?", Filter = "Programm (*.exe)|*.exe",
+                    CheckFileExists = true, Multiselect = false
+                };
+                if (dialog.ShowDialog(this) == DialogResult.OK) SetOverride(tool, dialog.FileName);
+            });
+            menu.Items.Add("Automatische Erkennung", null, (_, _) => SetOverride(tool, null))
+                .Enabled = tool.HasOverride;
+            menu.Items.Add(new ToolStripSeparator());
+        }
         menu.Items.Add("Im Ordner anzeigen", null, (_, _) => OpenFolder(tool.Link));
         menu.Items.Add("Alphabetisch sortieren", null, (_, _) =>
         {
@@ -286,29 +302,7 @@ internal sealed partial class MainWindow : Form
     }
 
     private static string[] DroppedLinks(DragEventArgs e) =>
-        e.Data?.GetData(DataFormats.FileDrop) is string[] files
-            ? files.Where(Shortcuts.Supported).ToArray() : [];
-
-    private void Import(string[] files)
-    {
-        int added = 0;
-        try
-        {
-            Directory.CreateDirectory(folder);
-            foreach (string file in files)
-            {
-                var dest = Path.Combine(folder, Path.GetFileName(file));
-                if (File.Exists(dest)) continue;
-                File.Copy(file, dest, overwrite: false);
-                added++;
-            }
-            Notify($"{added} hinzugefügt, {files.Length - added} bereits vorhanden.");
-            filter = 0;
-            search.Clear();
-        }
-        catch (Exception e) { Error(e); }
-        finally { watcher.Signal(); }
-    }
+        e.Data?.GetData(DataFormats.FileDrop) is string[] files ? files : [];
 
     private void RefreshTools()
     {
@@ -336,7 +330,7 @@ internal sealed partial class MainWindow : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { watcher.Signal(quit: true); monitorLock.Dispose(); lockMenu.Dispose(); saveTimer.Dispose(); menu.Dispose(); tips.Dispose(); }
+        if (disposing) { watcher.Signal(quit: true); monitorLock.Dispose(); lockMenu.Dispose(); profileMenu.Dispose(); saveTimer.Dispose(); menu.Dispose(); tips.Dispose(); }
         base.Dispose(disposing);
     }
 }

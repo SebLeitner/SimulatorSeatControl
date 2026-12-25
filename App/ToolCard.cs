@@ -10,6 +10,30 @@ internal sealed class ToolCard : Button
     private int zoom = 100;
     private Point? pressed;
 
+    private Bitmap? customImage;
+    internal string Title { get; private set; } = "";
+
+    internal static Bitmap LoadImage(string path)
+    {
+        if (path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+        {
+            using var ico = new Icon(path, 64, 64);
+            return ico.ToBitmap();
+        }
+        using var img = Image.FromFile(path);
+        return new Bitmap(img, 80, 80);
+    }
+
+    internal void Customize(string? title, string? image)
+    {
+        Title = string.IsNullOrWhiteSpace(title) ? Entry.Tool.Name : title;
+        customImage?.Dispose();
+        customImage = null;
+        try { if (image != null) customImage = LoadImage(image); }
+        catch (Exception) { /* Use the default icon when the custom file was moved. */ }
+        UpdateEntry(Entry);
+    }
+
     public Entry Entry { get; private set; }
     internal bool CanActivate => Entry.State.CanStart || Entry.State.CanFocus;
 
@@ -24,7 +48,8 @@ internal sealed class ToolCard : Button
         BackColor = Ui.Canvas;
         Entry = entry;
         var tool = entry.Tool;
-        var source = tool.ByName ? null : tool.Watch ?? (tool.IsUrl ? null : tool.Target);
+        Title = tool.Name;
+        var source = tool.ByName || tool.Kind != Shelf.Programs ? null : tool.Watch ?? (tool.IsUrl ? null : tool.Target);
         try
         {
             if (source != null && !source.StartsWith(@"\\") && File.Exists(source))
@@ -47,9 +72,10 @@ internal sealed class ToolCard : Button
             Phase.Broken => "Prüfen",
             _ => state.Action
         };
-        AccessibleName = $"{tool.Name} · {state.Label} · {Text}";
+        if (tool.Kind != Shelf.Programs && state.CanStart) Text = "Öffnen";
+        AccessibleName = $"{Title} · {state.Label} · {Text}";
         Cursor = CanActivate ? Cursors.Hand : Cursors.Default;
-        string info = $"{Path.GetFileName(tool.Link)}\n{tool.Target ?? tool.Link}";
+        string info = $"{Title}\n{Path.GetFileName(tool.Link)}\n{tool.Target ?? tool.Link}";
         if (tool.HasOverride) info += $"\nProzess: {tool.Watch}";
         tips.SetToolTip(this, $"{info}\n{state.Label} · {state.Hint}\nRechtsklick für Optionen");
         Invalidate();
@@ -130,7 +156,9 @@ internal sealed class ToolCard : Button
 
         int side = Z(symbols ? 35 : 40);
         var tile = new Rectangle((Width - side) / 2, Z(symbols ? 7 : 12), side, side);
-        if (icon != null) g.DrawIcon(icon, tile);
+        if (customImage != null) g.DrawImage(customImage, tile);
+        else if (tool.Kind == Shelf.Folders) Ui.Text(g, Ui.Folder, tile, Z(30), Ui.Amber, center: true, symbol: true);
+        else if (icon != null) g.DrawIcon(icon, tile);
         else
         {
             Color tint = (tool.Name.FirstOrDefault() % 5) switch
@@ -146,10 +174,11 @@ internal sealed class ToolCard : Button
         }
 
         int font = Math.Clamp(Z(symbols ? 13 : 15), D(12), D(19));
-        Ui.Text(g, tool.Name, new Rectangle(D(5), tile.Bottom + Z(4), Width - D(10), Math.Max(Z(22), D(17))),
+        Ui.Text(g, Title, new Rectangle(D(5), tile.Bottom + Z(4), Width - D(10), Math.Max(Z(22), D(17))),
             font, Ui.Ink, true, true);
         string glyph = state.Phase switch
         {
+            Phase.Ready when tool.Kind != Shelf.Programs => "\uE8A7",
             Phase.Ready => "\uE768", Phase.Running when state.CanFocus => "\uE740",
             Phase.Running => "●", Phase.Starting => "\uE823", _ => "\uE7BA"
         };
@@ -175,7 +204,7 @@ internal sealed class ToolCard : Button
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { tips.Dispose(); icon?.Dispose(); }
+        if (disposing) { tips.Dispose(); icon?.Dispose(); customImage?.Dispose(); }
         base.Dispose(disposing);
     }
 }

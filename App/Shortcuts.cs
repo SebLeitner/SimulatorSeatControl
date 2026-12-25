@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace SeatControl;
 
 internal sealed record Tool(
-    string Link, string? Target, string? Watch, bool HasOverride = false, string? Error = null)
+    string Link, string? Target, string? Watch, bool HasOverride = false, string? Error = null, Shelf Kind = Shelf.Programs)
 {
     public string Name
     {
@@ -36,10 +36,15 @@ internal sealed class Shortcuts(string folder)
     {
         if (reload) cache.Clear();
         var root = Directory.CreateDirectory(folder);
+        foreach (string name in LibraryLinks.Names)
+            if (!Directory.Exists(Path.Combine(folder, name))) root.CreateSubdirectory(name);
         var categories = root.EnumerateDirectories()
             .Where(d => !d.Name.Equals("Status", StringComparison.OrdinalIgnoreCase)
                 && (d.Attributes & FileAttributes.ReparsePoint) == 0);
         var files = root.EnumerateFiles().Concat(categories.SelectMany(ReadCategory))
+            .Concat(categories.Where(d => LibraryLinks.Reserved(d.Name))
+                .SelectMany(d => d.EnumerateDirectories("*", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint }))
+                .Where(d => !d.Name.Equals("Status", StringComparison.OrdinalIgnoreCase)).SelectMany(ReadCategory))
             .Where(f => Supported(f.FullName))
             .OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -89,7 +94,7 @@ internal sealed class Shortcuts(string folder)
         "msedge.exe", "chrome.exe", "firefox.exe", "msedge_proxy.exe", "chrome_proxy.exe"
     };
 
-    private static Tool Parse(string path)
+    internal static Tool Parse(string path)
     {
         if (Path.GetExtension(path).Equals(".url", StringComparison.OrdinalIgnoreCase))
         {
@@ -98,7 +103,7 @@ internal sealed class Shortcuts(string folder)
             if (value != null && Uri.TryCreate(value, UriKind.Absolute, out var uri)
                 && ((uri.Scheme is "http" or "https" && uri.Host.Length > 0) ||
                     Regex.IsMatch(value, @"\Asteam://(?:rungameid|run)/[0-9]+/?\z", RegexOptions.IgnoreCase)))
-                return new Tool(path, uri.AbsoluteUri, null);
+                return new Tool(path, uri.AbsoluteUri, null, Kind: uri.Scheme == "steam" ? Shelf.Programs : Shelf.Firefox);
             throw new FormatException("Erlaubt sind Webadressen (HTTP/HTTPS) und Steam-Spielstarts.");
         }
 
@@ -106,7 +111,7 @@ internal sealed class Shortcuts(string folder)
         string? watch = target != null && Path.IsPathFullyQualified(target)
             && target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             && !Hosts.Contains(Path.GetFileName(target)) ? target : null;
-        return new Tool(path, target, watch);
+        return new Tool(path, target, watch, Kind: Directory.Exists(target) ? Shelf.Folders : Shelf.Programs);
     }
 
     private static string OverridePath(string link) =>
@@ -121,6 +126,7 @@ internal sealed class Shortcuts(string folder)
 
     private static Tool ApplyOverride(Tool tool)
     {
+        if (tool.Kind != Shelf.Programs) return tool;
         var path = OverridePath(tool.Link);
         if (!File.Exists(path)) return tool;
         string exe = File.ReadAllText(path).Trim();
@@ -150,6 +156,16 @@ internal sealed class Shortcuts(string folder)
         if (!File.Exists(tool.Link) || tool.Error != null || ApplyOverride(Parse(tool.Link)) != tool)
             throw new IOException("Die Verknüpfung wurde geändert. Bitte aktualisieren und erneut versuchen.");
 
+        if (tool.Kind == Shelf.Firefox)
+        {
+            using var firefox = Process.Start(LibraryLinks.BrowserStart(LibraryLinks.Firefox(), tool.Target!));
+            return;
+        }
+        if (tool.Kind == Shelf.Folders)
+        {
+            using var explorer = Process.Start(new ProcessStartInfo(tool.Target!) { UseShellExecute = true });
+            return;
+        }
         // Let Explorer handle .lnk arguments, working directory and window settings.
         // For .url use only the parsed, allowlisted address. No command interpreter.
         using var started = Process.Start(new ProcessStartInfo(tool.IsUrl ? tool.Target! : tool.Link)

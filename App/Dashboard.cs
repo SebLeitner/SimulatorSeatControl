@@ -43,7 +43,15 @@ internal sealed partial class MainWindow
         DragLeave += (_, _) => Highlight(null);
         DragDrop += (_, e) =>
         {
-            if (dragging == null) Import(DroppedLinks(e));
+            if (dragging == null)
+            {
+                try
+                {
+                    if (DroppedLinks(e) is { Length: > 0 } files) Import(files);
+                    else if (DroppedUrl(e) is string url) AddBookmark(url);
+                }
+                catch (Exception ex) { Error(ex); }
+            }
             else if (Hit(e) is ToolCard destination) Reorder(dragging, destination);
         };
     }
@@ -65,8 +73,12 @@ internal sealed partial class MainWindow
         Arrange(true);
     }
 
-    private string Category(ToolCard card) =>
-        Path.GetDirectoryName(Path.GetRelativePath(folder, card.Entry.Tool.Link)) ?? "";
+    private string Category(ToolCard card)
+    {
+        string part = Path.GetDirectoryName(Key(card.Entry.Tool)) ?? "";
+        var parts = part.Split(Path.DirectorySeparatorChar);
+        return LibraryLinks.Reserved(parts[0]) ? parts.ElementAtOrDefault(1) ?? "" : part;
+    }
 
     private void BeginReorder(ToolCard source)
     {
@@ -90,7 +102,7 @@ internal sealed partial class MainWindow
     {
         if (dragging == null)
         {
-            e.Effect = DroppedLinks(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Effect = DroppedLinks(e).Length > 0 || DroppedUrl(e) != null ? DragDropEffects.Copy : DragDropEffects.None;
             return;
         }
         var p = grid.PointToClient(new Point(e.X, e.Y));
@@ -125,8 +137,9 @@ internal sealed partial class MainWindow
     private int PositionToolbar(int margin)
     {
         int w = ClientSize.Width;
-        bool populated = cards.Count != 0;
-        twoLines = populated && w < D(1290);
+        bool populated = Populated;
+        PlaceShelves(margin);
+        twoLines = populated && current == Shelf.Programs && w < D(1290);
         reload.SetBounds(w - margin - D(38), D(14), D(38), D(38));
         open.SetBounds(reload.Left - D(48), D(14), D(38), D(38));
         symbols.SetBounds(open.Left - D(118), D(14), D(104), D(38));
@@ -141,20 +154,21 @@ internal sealed partial class MainWindow
         }
 
         string[] names = ["Alle", "Läuft", "Bereit", "Prüfen"];
-        int x = twoLines ? margin : D(259), y = twoLines ? D(67) : D(14);
+        int x = twoLines ? margin : D(259), y = twoLines ? D(108) : D(14);
         for (int i = 0; i < tabs.Length; i++)
         {
             var tab = tabs[i];
-            int count = i == 0 ? cards.Count : cards.Count(c => Group(c.Entry.State) == i);
+            int count = cards.Count(c => c.Entry.Tool.Kind == Shelf.Programs && (i == 0 || Group(c.Entry.State) == i));
             tab.Text = $"{names[i]}  {count}";
             tab.Kind = i == filter ? ButtonStyle.Selected : ButtonStyle.Flat;
-            tab.Visible = populated;
+            tab.Visible = populated && current == Shelf.Programs;
             tab.BackColor = Ui.Bar;
             tab.SetBounds(x, y, D(i == 0 ? 76 : 88), D(38));
             tab.Invalidate();
             x = tab.Right + D(3);
         }
 
+        if (current != Shelf.Programs) { x = D(254); if (w < D(875)) { twoLines = true; y = D(108); x = margin; } }
         int right = twoLines ? w - margin : lockButton.Left - D(18);
         int sw = Math.Min(D(258), Math.Max(D(116), right - x - D(6)));
         searchBounds = new Rectangle(right - sw, y, sw, D(38));
@@ -167,7 +181,8 @@ internal sealed partial class MainWindow
         resetScale.Text = $"{settings.Zoom} %";
         resetScale.SetBounds(w - margin - D(63), bottom, D(63), D(34));
         scale.SetBounds(resetScale.Left - D(145), bottom + D(6), D(140), D(26));
-        return D(twoLines ? 132 : 81);
+        toolbarHeight = D(twoLines ? 155 : 109);
+        return toolbarHeight + D(12);
     }
 
     private void Arrange(bool resetScroll = false)
@@ -181,7 +196,7 @@ internal sealed partial class MainWindow
             grid.SetBounds(margin, top, Math.Max(1, ClientSize.Width - 2 * margin),
                 Math.Max(1, ClientSize.Height - top - D(44)));
             if (resetScroll) grid.AutoScrollPosition = Point.Empty;
-            bool grouped = settings.Symbols && cards.Any(c => Category(c) != "");
+            bool grouped = settings.Symbols && cards.Any(c => c.Entry.Tool.Kind == current && Category(c) != "");
             int gap = D(settings.Symbols ? 6 : 10);
             int h = D((settings.Symbols ? 78 : 114) * settings.Zoom / 100);
             int header = grouped ? D(31) : 0;
@@ -230,7 +245,7 @@ internal sealed partial class MainWindow
             }
             for (; used < headings.Count; used++) headings[used].Visible = false;
             emptyAction.Visible = groups.Length == 0 && !loading;
-            emptyAction.Text = problem != null ? "Erneut versuchen" : cards.Count > 0 ? "Alle anzeigen" : "Ordner öffnen";
+            emptyAction.Text = problem != null ? "Erneut versuchen" : Populated ? "Alle anzeigen" : "Hinzufügen";
             emptyAction.SetBounds((grid.Width - D(168)) / 2, grid.Height / 2 + D(56), D(168), D(40));
             grid.Invalidate();
             Invalidate();

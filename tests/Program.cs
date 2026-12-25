@@ -24,6 +24,7 @@ internal static class Program
         try
         {
             File.Copy(Environment.ProcessPath!, probe);
+            TestLibrary(root, probe);
             TestLinks(folder, probe);
             TestWindow(root, folder, probe);
             TestDashboard(folder);
@@ -60,6 +61,38 @@ internal static class Program
             Marshal.FinalReleaseComObject(link);
             Marshal.FinalReleaseComObject(shell);
         }
+    }
+
+    private static void TestLibrary(string root, string probe)
+    {
+        string library = Path.Combine(root, "Ablage");
+        var catalog = new Shortcuts(library);
+        catalog.Read();
+        Check(LibraryLinks.Names.All(n => Directory.Exists(Path.Combine(library,n))), "typed folders created");
+        string target = Directory.CreateDirectory(Path.Combine(root, "Meine Flüge")).FullName;
+        File.WriteAllText(Path.Combine(target,"example.txt"),"untouched");
+        Check(LibraryLinks.Import(library,target) == Shelf.Folders, "folder drop creates link");
+        Check(LibraryLinks.Import(library,probe) == Shelf.Programs, "executable drop creates link");
+        LibraryLinks.Bookmark(library,"Charts","https://example.org/a?x=1&z=2");
+        var tools = catalog.Read();
+        Check(tools.Length == 3 && tools.Single(t => t.Kind == Shelf.Folders).Target == target
+            && tools.Single(t => t.Kind == Shelf.Programs).Watch == probe, "link types and targets");
+        var web = tools.Single(t => t.Kind == Shelf.Firefox);
+        var start = LibraryLinks.BrowserStart("firefox.exe", web.Target!);
+        Check(!start.UseShellExecute && start.ArgumentList.SequenceEqual(new[]{"-new-tab","https://example.org/a?x=1&z=2"}),
+            "Firefox receives one URL argument in a new tab");
+        try { LibraryLinks.Bookmark(library,"Bad","file:///c:/bad.exe"); throw new Exception("URL accepted"); }
+        catch (ArgumentException) { Check(true,"reject local file URLs"); }
+        try { LibraryLinks.Bookmark(library,"Charts","https://example.org/b"); throw new Exception("duplicate"); }
+        catch (IOException) { Check(true,"never overwrite existing bookmarks"); }
+        var config = new DashboardSettings();
+        config.Profiles.Add(new StartProfile("Flug", [new StartStep("a",1,true), new StartStep("b",2,false)]));
+        config.Titles["a"]="Eigener Name";
+        config.Icons["a"]="logo.ico";
+        config.Save(library);
+        var restored = DashboardSettings.Load(library);
+        Check(restored.Titles["a"]=="Eigener Name" && restored.Icons["a"]=="logo.ico"
+            && restored.Profiles.Single().Steps.SequenceEqual(config.Profiles.Single().Steps), "profile order, delays and customization saved");
     }
 
     private static void TestLinks(string folder, string exe)
@@ -104,7 +137,7 @@ internal static class Program
         var entries = list.Read();
         Check(entries.Length == 3 && entries[1].Caption == "example.org" && entries[2].IsUrl
             && entries[2].Target != null, "sorted, web and Steam links parsed");
-        Check(new Processes(entries).Inspect(entries[1]).Phase == Phase.Unknown, "no invented browser status");
+        Check(entries[1].Kind == Shelf.Firefox && entries[2].Kind == Shelf.Programs && new Processes(entries).Inspect(entries[1]).Phase == Phase.Ready, "no invented browser status");
         Shortcuts.SetOverride(game, exe);
         Check(list.Read()[2].Watch == exe && list.Read()[2].HasOverride, "custom process mapping");
         Shortcuts.SetOverride(game, Shortcuts.Msfs2020);
@@ -166,8 +199,9 @@ internal static class Program
         var grid = dashboard.Controls.OfType<Panel>().Single();
         ToolCard? Action() => grid.Controls.OfType<ToolCard>().SingleOrDefault();
         Check(Wait(() => Action() is { Text: "Starten", CanActivate: true }), "initial start button");
-        Action()!.PerformClick();
-        Check(!Action()!.CanActivate, "start button locks immediately");
+        var profile = new StartProfile("Probe", [new StartStep(Path.GetFileName(path), 0, true)]);
+        var started = dashboard.RunProfile(profile);
+        Check(Wait(() => started.IsCompletedSuccessfully), "profile starts a real shortcut and waits for process");
         var marker = Path.Combine(root, "ready.txt");
         Check(Wait(() => File.Exists(marker) && new FileInfo(marker).Length > 0),
             "real .lnk starts program with arguments and working directory");
@@ -175,6 +209,8 @@ internal static class Program
         try
         {
             Check(Wait(() => Action() is { Text: "Fokus", CanActivate: true }), "running switches to Fokus");
+            var repeat = dashboard.RunProfile(profile);
+            Check(Wait(() => repeat.IsCompletedSuccessfully), "repeat profile skips running process");
             var external = new Processes([tool]).Inspect(tool);
             Check(external.CanFocus && external.Pid == child.Id && IsIconic(external.Window),
                 "independent scan finds minimized window by full EXE path");
@@ -296,7 +332,7 @@ internal static class Program
             Example("Sensoren", "Sensors.exe", Phase.Running, true),
             Example("Tablet", "Tablet.exe", Phase.Running, true),
             Example("Traffic", "Traffic.exe", Phase.Ready),
-            new(new Tool(Path.Combine(folder, "Wetterkarte.url"), "https://wetter.example", null), new(Phase.Unknown))
+            Example("Wetter", "Wetter.exe", Phase.Unknown)
         ];
         foreach (int dpi in new[] { 96, 120, 144 })
             Check(DashboardLayout.Columns(1918 - 36 * dpi / 96, 10 * dpi / 96, dpi, 100, false) == 7,
@@ -345,6 +381,19 @@ internal static class Program
         Check(VisibleCards()[3] == old[0], "custom order persists through polling");
         Check(VisibleCards().Select(c => c.Entry.Tool.Link).Distinct().Count() == 13,
             "reordering preserves all shortcuts");
+        Entry[] extra = [
+            new(new Tool(Path.Combine(folder,"Firefox","Flugplanung.url"),"https://example.org",null,Kind:Shelf.Firefox),new(Phase.Ready)),
+            new(new Tool(Path.Combine(folder,"Ordner","Flugpläne.lnk"),folder,null,Kind:Shelf.Folders),new(Phase.Ready))
+        ];
+        form.Render([..examples,..extra]);
+        ButtonNamed("Firefox-Favoriten").PerformClick();
+        Check(Count()==1 && VisibleCards()[0].Text=="Öffnen","Firefox shelf");
+        Capture("Firefox");
+        ButtonNamed("Ordner").PerformClick();
+        Check(Count()==1 && VisibleCards()[0].Entry.Tool.Kind==Shelf.Folders,"folder shelf");
+        Capture("Ordner");
+        ButtonNamed("Programme").PerformClick();
+        Check(Count()==13,"programs shelf");
         var categorized = examples.Select((item, i) => item with { Tool = item.Tool with
         {
             Link = Path.Combine(folder, i < 8 ? "Flug und Cockpit" : "Hilfsprogramme",

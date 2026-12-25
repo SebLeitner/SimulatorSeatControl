@@ -108,6 +108,7 @@ internal sealed class Processes
             && !File.Exists(tool.Target) && !Directory.Exists(tool.Target))
             return new State(Phase.Broken, Hint: $"Ziel fehlt oder ist nicht erreichbar.\n{tool.Target}");
 
+        if (tool.Kind != Shelf.Programs) return new State(Phase.Ready, Hint: tool.Kind == Shelf.Firefox ? "In Firefox öffnen" : "Im Explorer öffnen");
         if (tool.Watch == null)
             return new State(Phase.Unknown, Hint: "Über das Menü ⋯ kannst du die EXE für die Statuserkennung wählen.");
         if (scanError != null || unreadable.Contains(Path.GetFileNameWithoutExtension(tool.Watch)))

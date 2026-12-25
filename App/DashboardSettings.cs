@@ -9,6 +9,9 @@ internal sealed class DashboardSettings
     public int Zoom { get; set; } = 100;
     public bool Symbols { get; set; }
     public List<string> Order { get; set; } = [];
+    public Dictionary<string, string> Titles { get; set; } = new();
+    public Dictionary<string, string> Icons { get; set; } = new();
+    public List<StartProfile> Profiles { get; set; } = [];
     public string? ProtectedMonitor { get; set; }
     public List<string> MonitorExceptions { get; set; } = [];
 
@@ -21,6 +24,10 @@ internal sealed class DashboardSettings
             var path = FileName(folder);
             if (!File.Exists(path)) return new();
             var settings = JsonSerializer.Deserialize<DashboardSettings>(File.ReadAllText(path)) ?? new();
+            settings.Titles ??= new();
+            settings.Icons ??= new();
+            settings.Profiles = (settings.Profiles ?? []).Where(p => p?.Steps != null && !string.IsNullOrWhiteSpace(p.Name)
+                && p.Steps.All(s => s != null && !string.IsNullOrEmpty(s.Key) && s.Delay is >= 0 and <= 600)).ToList();
             settings.Zoom = Math.Clamp(settings.Zoom, Minimum, Maximum);
             settings.Order = (settings.Order ?? []).Where(k => !string.IsNullOrEmpty(k))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
