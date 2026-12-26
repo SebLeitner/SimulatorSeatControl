@@ -187,7 +187,7 @@ internal sealed partial class MainWindow
 
     private void Arrange(bool resetScroll = false)
     {
-        if (layoutBusy || IsDisposed) return;
+        if (layoutBusy || Disposing || IsDisposed) return;
         layoutBusy = true;
         grid.SuspendLayout();
         try
