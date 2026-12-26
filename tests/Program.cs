@@ -5,10 +5,13 @@ using SeatControl;
 internal static class Program
 {
     private static int passed;
+    private static volatile string lastPassed = "none";
+    private static readonly bool CI = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
 
     [STAThread]
     static void Main(string[] args)
     {
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -17,6 +20,13 @@ internal static class Program
             Probe();
             return;
         }
+
+        // Surface a stalled UI test before the runner drops all diagnostics at the job timeout.
+        using var watchdog = CI ? new System.Threading.Timer(_ =>
+        {
+            Console.WriteLine($"::error::Windows tests timed out. Last passed: {lastPassed}");
+            Environment.Exit(1);
+        }, null, TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan) : null;
 
         string root = Directory.CreateTempSubdirectory("Seat Tests ").FullName;
         string folder = Path.Combine(root, "Tools");
@@ -27,11 +37,11 @@ internal static class Program
             TestLibrary(root, probe);
             TestLinks(folder, probe);
             TestWindow(root, folder, probe);
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            if (CI)
                 Console.WriteLine("::notice::Window and profile tests passed");
             TestDashboard(folder);
             TestMonitorLock(folder);
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            if (CI)
                 Console.WriteLine($"::notice::{passed} checks passed.");
             Console.WriteLine($"{passed} checks passed.");
         }
@@ -46,11 +56,12 @@ internal static class Program
     {
         if (!success)
         {
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            if (CI)
                 Console.WriteLine($"::error::FAILED: {name}");
             throw new Exception($"FAILED: {name}");
         }
         Console.WriteLine($"PASS: {name}");
+        lastPassed = name;
         passed++;
     }
 
