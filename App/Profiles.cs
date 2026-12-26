@@ -1,6 +1,6 @@
 namespace SeatControl;
 
-internal sealed record StartStep(string Key, int Delay, bool Wait);
+internal sealed record StartStep(string Key, int Delay, bool Wait, bool Confirm = false);
 internal sealed record StartProfile(string Name, List<StartStep> Steps);
 
 internal sealed partial class MainWindow
@@ -54,6 +54,7 @@ internal sealed partial class MainWindow
         table.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Verknüpfung", ReadOnly = true, FillWeight = 300 });
         table.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Pause davor (s)", FillWeight = 115 });
         table.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Auf Prozess warten", FillWeight = 132 });
+        table.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Manuell bestätigen", FillWeight = 130 });
         foreach (DataGridViewColumn col in table.Columns) col.SortMode = DataGridViewColumnSortMode.NotSortable;
         var available = cards.ToDictionary(c => Key(c.Entry.Tool), StringComparer.OrdinalIgnoreCase);
         var rows = (original?.Steps.Select(s => s.Key) ?? Enumerable.Empty<string>())
@@ -64,7 +65,7 @@ internal sealed partial class MainWindow
             var card = available.GetValueOrDefault(key);
             int i = table.Rows.Add(step != null, card == null ? "Fehlt · " + key : $"{card.Title}   ·   {card.Entry.Tool.Kind switch
                 { Shelf.Firefox => "Firefox", Shelf.Folders => "Ordner", _ => "Programm" }}",
-                (step?.Delay ?? 0).ToString(), step?.Wait ?? false);
+                (step?.Delay ?? 0).ToString(), step?.Wait ?? false, step?.Confirm ?? false);
             var row = table.Rows[i];
             row.Tag = key;
             row.Cells[1].ToolTipText = key;
@@ -84,7 +85,7 @@ internal sealed partial class MainWindow
         var down = new ActionButton("Runter") { Bounds = new Rectangle(D(110), D(350), D(85), D(34)) };
         up.Click += (_, _) => MoveRow(-1);
         down.Click += (_, _) => MoveRow(1);
-        var hint = new Label { Text = "Markierte Einträge starten von oben nach unten.\nWarten ist nur mit zugeordneter EXE möglich.",
+        var hint = new Label { Text = "Markierte Einträge starten von oben nach unten.\nManuell bestätigen pausiert nach dem Start.",
             Bounds = new Rectangle(D(210), D(346), D(432), D(64)), ForeColor = Ui.Muted };
         form.Controls.AddRange([name,table,up,down,hint]);
         DialogButtons(form,660,464);
@@ -102,7 +103,7 @@ internal sealed partial class MainWindow
                     if (row.Cells[0].Value is not true) continue;
                     if (!int.TryParse(row.Cells[2].Value?.ToString(), out int delay) || delay is < 0 or > 600)
                         throw new ArgumentException("Pause in ganzen Sekunden von 0 bis 600 angeben.");
-                    steps.Add(new StartStep((string)row.Tag!, delay, row.Cells[3].Value is true));
+                    steps.Add(new StartStep((string)row.Tag!, delay, row.Cells[3].Value is true, row.Cells[4].Value is true));
                 }
                 if (steps.Count == 0) throw new ArgumentException("Mindestens einen Eintrag unter Start anhaken.");
                 var result = new StartProfile(title, steps);
@@ -153,6 +154,18 @@ internal sealed partial class MainWindow
                         if (Environment.TickCount64 > end) throw new TimeoutException(tool.Name + " nach 120 s nicht erkannt.");
                         await Task.Delay(750, token);
                     }
+                }
+                if (step.Confirm)
+                {
+                    using var prompt = DialogWindow("Startprofil fortsetzen", 460, 162);
+                    prompt.Controls.Add(new Label
+                    {
+                        Text = $"Ist „{card.Title}“ bereit?", UseMnemonic = false, AutoEllipsis = true,
+                        Bounds = new Rectangle(D(18), D(18), D(424), D(80))
+                    });
+                    DialogButtons(prompt, 460, 162);
+                    ((Button)prompt.AcceptButton!).Text = "Weiter";
+                    if (prompt.ShowDialog(this) != DialogResult.OK) throw new OperationCanceledException();
                 }
                 done++;
                 await Task.Yield();

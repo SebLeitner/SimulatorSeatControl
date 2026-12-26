@@ -35,7 +35,8 @@ Webseiten öffnen in einem neuen Tab der installierten Firefox-Desktopversion. D
 1. **Startprofile → Neues Startprofil** öffnen und Namen eingeben, z. B. „A320“.
 2. In der Spalte **Start** gewünschte Programme, Webseiten und Ordner anhaken. **Hoch** und **Runter** bestimmen die Reihenfolge.
 3. Pro Eintrag optional eine Pause davor in Sekunden eintragen (0 bis 600). **Auf Prozess warten** hält den Ablauf nach dem Start an, bis die zugeordnete EXE läuft. Nach 120 Sekunden bricht der Ablauf mit einer Meldung ab. Das ist keine Prüfung, ob der Flug geladen ist.
-4. Mit **OK** speichern. Unter **Startprofile → Profilname → Starten** ausführen. Der Stoppknopf bricht ausstehende Schritte ab. Bereits geöffnete Programme bleiben aktiv.
+4. **Manuell bestätigen** beim gewünschten Tool anhaken. Nach dem Start und einer eventuellen Prozessprüfung wartet das Profil ohne Zeitlimit auf **Weiter**, auch bei bereits laufenden Tools. Eine EXE-Zuordnung ist dafür nicht nötig. **Abbrechen** oder Schließen des Dialogs beendet die Kaskade. Steht MSFS direkt darunter, startet er erst nach deiner Freigabe.
+5. Mit **OK** speichern. Unter **Startprofile → Profilname → Starten** ausführen. Der Stoppknopf bricht ausstehende Schritte ab. Bereits geöffnete Programme bleiben aktiv.
 
 Erkannte laufende Programme werden übersprungen. Webseiten und Ordner öffnen bei jedem Profilstart. Bei gelbem Status ist ein Mehrfachstart möglich. Ein fehlender Link stoppt den Ablauf. Nach dem Verschieben oder Umbenennen einer Linkdatei die Auswahl im Profil aktualisieren. Eigene Anzeigenamen ändern die Zuordnung nicht.
 
