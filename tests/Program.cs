@@ -348,6 +348,9 @@ internal static class Program
         {
             Check(DashboardLayout.Columns((1080 - 36 - 20) * dpi / 96, 10 * dpi / 96, dpi, 100, false) == 7,
                 $"seven columns in example with scrollbar at {dpi} DPI");
+        }
+        foreach (int dpi in new[] { 96, 120, 144 })
+        {
             Check(DashboardLayout.Columns(1918 - 36 * dpi / 96, 10 * dpi / 96, dpi, 100, false) == 7,
                 $"seven columns at Full HD and {dpi} DPI");
         }
