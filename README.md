@@ -40,6 +40,14 @@ Webseiten öffnen in einem neuen Tab der installierten Firefox-Desktopversion. D
 
 Erkannte laufende Programme werden übersprungen. Webseiten und Ordner öffnen bei jedem Profilstart. Bei gelbem Status ist ein Mehrfachstart möglich. Ein fehlender Link stoppt den Ablauf. Nach dem Verschieben oder Umbenennen einer Linkdatei die Auswahl im Profil aktualisieren. Eigene Anzeigenamen ändern die Zuordnung nicht.
 
+### Profil beenden
+
+Mit **Profil beenden** neben **Startprofile** wählst du einen Profilstart anhand von Name, Uhrzeit und Nummer. Bei schmalen Fenstern findest du die Funktion im Menü **Startprofile**. Entferne den Haken bei Programmen, die offen bleiben sollen, und bestätige mit **Beenden**.
+
+Die Programme schließen in umgekehrter Startreihenfolge. Reagiert ein Programm nach zehn Sekunden noch nicht oder hat es kein Hauptfenster, fragt die App vor dem erzwungenen Beenden einzeln nach. Dabei können ungespeicherte Daten verloren gehen.
+
+Die Liste enthält nur direkt gestartete Programme, für die Windows einen eindeutigen Prozess mit passendem EXE-Pfad zurückgegeben hat. Bereits laufende, separat gestartete oder später neu geöffnete Instanzen bleiben offen. Webseiten, Ordner und indirekte Starts etwa über Steam musst du selbst schließen. Auch nach einem abgebrochenen Profilstart kannst du die bis dahin gestarteten Programme beenden. Beim Schließen von SimulatorSeatControl bleiben sie aktiv und die Zuordnung verfällt.
+
 ## Ansichten und Reihenfolge
 
 - **Kompakt** zeigt alle Einträge im aktuellen Tab zusammen. Auf einem Full-HD-Monitor passen bei maximiertem Fenster und 100 % Kachelgröße üblicherweise sieben Kacheln in eine Reihe. Kürzere Namen entstehen automatisch, zum Beispiel wird „Radio - Verknüpfung.lnk“ als „Radio“ angezeigt. Der Dateiname bleibt erhalten.

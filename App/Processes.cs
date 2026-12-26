@@ -149,7 +149,7 @@ internal sealed class Processes
             throw new InvalidOperationException("Windows hat den Fokuswechsel abgelehnt. Bitte über die Taskleiste wechseln.");
     }
 
-    private static string? ImagePath(int pid)
+    internal static string? ImagePath(int pid)
     {
         const int queryLimitedInformation = 0x1000;
         using var handle = OpenProcess(queryLimitedInformation, false, pid);
