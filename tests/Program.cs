@@ -27,8 +27,12 @@ internal static class Program
             TestLibrary(root, probe);
             TestLinks(folder, probe);
             TestWindow(root, folder, probe);
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                Console.WriteLine("::notice::Window and profile tests passed");
             TestDashboard(folder);
             TestMonitorLock(folder);
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                Console.WriteLine($"::notice::{passed} checks passed.");
             Console.WriteLine($"{passed} checks passed.");
         }
         finally
@@ -40,7 +44,12 @@ internal static class Program
 
     private static void Check(bool success, string name)
     {
-        if (!success) throw new Exception($"FAILED: {name}");
+        if (!success)
+        {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                Console.WriteLine($"::error::FAILED: {name}");
+            throw new Exception($"FAILED: {name}");
+        }
         Console.WriteLine($"PASS: {name}");
         passed++;
     }
@@ -257,7 +266,26 @@ internal static class Program
             Check(Wait(() => GetForegroundWindow() == external.Window), "Fokus brings window to foreground");
             Check(Process.GetProcessesByName(Path.GetFileNameWithoutExtension(probe)).Length == 1,
                 "Fokus did not start a second instance");
-            child.CloseMainWindow();
+            var owned = dashboard.ActiveRuns.Single().Programs.Single();
+            Check(owned.Process.Id == child.Id, "only the original run owns the process, skipped runs do not");
+            string manualFolder = Directory.CreateDirectory(Path.Combine(root, "manual")).FullName;
+            using var manual = Process.Start(new ProcessStartInfo(probe, "--probe")
+                { WorkingDirectory = manualFolder, UseShellExecute = false })!;
+            try
+            {
+                Check(Wait(() => File.Exists(Path.Combine(manualFolder, "ready.txt"))),
+                    "second instance of the same EXE started independently");
+                bool askedForForce = false;
+                var close = owned.CloseAsync(_ => { askedForForce = true; return false; });
+                Check(Wait(() => close.IsCompletedSuccessfully && child.HasExited) && !askedForForce,
+                    "profile closes its own program normally");
+                Check(!manual.HasExited, "independent instance stays open");
+                Check(Wait(() => dashboard.ActiveRuns.Count == 0), "finished profile is removed");
+            }
+            finally
+            {
+                if (!manual.HasExited) { manual.Kill(); manual.WaitForExit(); }
+            }
             Check(Wait(() => child.HasExited && Action() is { Text: "Starten", CanActivate: true }),
                 "external exit restores Starten");
             Check(new Processes([named], Deny).Inspect(named).Phase == Phase.Ready,

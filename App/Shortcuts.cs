@@ -153,26 +153,35 @@ internal sealed class Shortcuts(string folder)
 
     public static void Launch(Tool tool)
     {
+        using var started = Start(tool);
+    }
+
+    // The caller owns the process handle, if the shell returned one.
+    internal static Process? Start(Tool tool)
+    {
         if (!File.Exists(tool.Link) || tool.Error != null || ApplyOverride(Parse(tool.Link)) != tool)
             throw new IOException("Die Verknüpfung wurde geändert. Bitte aktualisieren und erneut versuchen.");
 
         if (tool.Kind == Shelf.Firefox)
         {
-            using var firefox = Process.Start(LibraryLinks.BrowserStart(LibraryLinks.Firefox(), tool.Target!));
-            return;
+            return Process.Start(LibraryLinks.BrowserStart(LibraryLinks.Firefox(), tool.Target!));
         }
         if (tool.Kind == Shelf.Folders)
         {
-            using var explorer = Process.Start(new ProcessStartInfo(tool.Target!) { UseShellExecute = true });
-            return;
+            return Process.Start(new ProcessStartInfo(tool.Target!) { UseShellExecute = true });
         }
         // Let Explorer handle .lnk arguments, working directory and window settings.
         // For .url use only the parsed, allowlisted address. No command interpreter.
-        using var started = Process.Start(new ProcessStartInfo(tool.IsUrl ? tool.Target! : tool.Link)
+        return Process.Start(new ProcessStartInfo(tool.IsUrl ? tool.Target! : tool.Link)
         {
             UseShellExecute = true
         });
     }
+
+    internal static bool DirectProgram(Tool tool) =>
+        tool.Kind == Shelf.Programs && !tool.IsUrl && tool.Target != null &&
+        !Hosts.Contains(Path.GetFileName(tool.Target)) &&
+        string.Equals(tool.Target, tool.Watch, StringComparison.OrdinalIgnoreCase);
 
     private static string? ShellTarget(string link)
     {

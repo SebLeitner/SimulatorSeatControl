@@ -8,6 +8,11 @@ internal sealed partial class MainWindow
     private void ProfileMenu()
     {
         profileMenu.Items.Clear();
+        if (runs.Count > 0)
+        {
+            profileMenu.Items.Add("Profil beenden …", null, async (_, _) => await ChooseRunToStop());
+            profileMenu.Items.Add(new ToolStripSeparator());
+        }
         foreach (var profile in settings.Profiles)
         {
             var item = new ToolStripMenuItem(profile.Name.Replace("&", "&&"));
@@ -134,9 +139,11 @@ internal sealed partial class MainWindow
 
     internal async Task RunProfile(StartProfile profile, Func<string, bool> confirm)
     {
-        if (launching != null) return;
+        if (launching != null || stopping) return;
         using var cancel = new CancellationTokenSource();
         launching = cancel;
+        stopProfile.Enabled = false;
+        var run = new ProfileRun(profile.Name, ++runNumber);
         profiles.Text = "Abbrechen";
         var token = cancel.Token;
         int done = 0, skipped = 0;
@@ -155,7 +162,7 @@ internal sealed partial class MainWindow
                 var status = pending.Merge(tool, new Processes([tool]).Inspect(tool), Environment.TickCount64);
                 if (status.CanStart)
                 {
-                    Shortcuts.Launch(tool);
+                    run.Launch(tool, card.Title);
                     if (tool.Kind == Shelf.Programs) pending.Add(tool, Environment.TickCount64);
                     watcher.Signal();
                 }
@@ -181,7 +188,13 @@ internal sealed partial class MainWindow
         finally
         {
             launching = null;
-            if (!IsDisposed) profiles.Text = "Startprofile";
+            if (IsDisposed) run.Dispose();
+            else
+            {
+                profiles.Text = "Startprofile";
+                runs.Insert(0, run);
+                RefreshRuns();
+            }
         }
     }
 }

@@ -91,6 +91,7 @@ internal sealed partial class MainWindow : Form
     internal void Render(Entry[] entries, string? error = null)
     {
         if (IsDisposed || dragging != null) return;
+        if (!stopping && runs.Count > 0) RefreshRuns();
         entries = settings.Sorted(folder, entries);
         loading = false;
         updated = DateTime.Now;
@@ -330,6 +331,7 @@ internal sealed partial class MainWindow : Form
 
     protected override void Dispose(bool disposing)
     {
+        if (disposing) foreach (var run in runs) run.Dispose();
         if (disposing) { watcher.Signal(quit: true); monitorLock.Dispose(); lockMenu.Dispose(); profileMenu.Dispose(); saveTimer.Dispose(); menu.Dispose(); tips.Dispose(); }
         base.Dispose(disposing);
     }

@@ -76,7 +76,7 @@ internal static class Ui
     };
 }
 
-internal enum ButtonStyle { Normal, Primary, Focus, Flat, Selected }
+internal enum ButtonStyle { Normal, Primary, Focus, Flat, Selected, Danger }
 
 internal sealed class ActionButton : Button
 {
@@ -109,6 +109,7 @@ internal sealed class ActionButton : Button
         g.Clear(BackColor);
         var (bg, fg, edge) = Kind switch
         {
+            ButtonStyle.Danger => (hot ? Color.FromArgb(95, 43, 52) : Color.FromArgb(61, 32, 43), Ui.Red, Ui.Red),
             ButtonStyle.Primary => (hot ? Color.FromArgb(151, 226, 255) : Ui.Blue, Ui.Canvas, Ui.Blue),
             ButtonStyle.Focus => (hot ? Color.FromArgb(32, 89, 84) : Color.FromArgb(23, 63, 65),
                 Ui.Green, Color.FromArgb(34, 107, 95)),
