@@ -11,7 +11,13 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+        // An exception inside a window callback must not open WinForms' modal error dialog.
+        Application.ThreadException += (_, e) =>
+        {
+            Console.Error.WriteLine(e.Exception);
+            if (CI) Report(e.Exception);
+            Environment.Exit(1);
+        };
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -47,8 +53,7 @@ internal static class Program
         }
         catch (Exception ex) when (CI)
         {
-            string detail = ex.ToString().Replace("%", "%25").Replace("\r", "%0D").Replace("\n", "%0A");
-            Console.WriteLine($"::error::After {lastPassed} - {detail}");
+            Report(ex);
             throw;
         }
         finally
@@ -56,6 +61,12 @@ internal static class Program
             File.Delete(probe);
             Directory.Delete(root, true);
         }
+    }
+
+    private static void Report(Exception ex)
+    {
+        string detail = ex.ToString().Replace("%", "%25").Replace("\r", "%0D").Replace("\n", "%0A");
+        Console.WriteLine($"::error::After {lastPassed} - {detail}");
     }
 
     private static void Check(bool success, string name)
