@@ -86,7 +86,7 @@ internal static class Program
         try { LibraryLinks.Bookmark(library,"Charts","https://example.org/b"); throw new Exception("duplicate"); }
         catch (IOException) { Check(true,"never overwrite existing bookmarks"); }
         var config = new DashboardSettings();
-        config.Profiles.Add(new StartProfile("Flug", [new StartStep("a",1,true), new StartStep("b",2,false)]));
+        config.Profiles.Add(new StartProfile("Flug", [new StartStep("a",1,true,true), new StartStep("b",2,false)]));
         config.Titles["a"]="Eigener Name";
         config.Icons["a"]="logo.ico";
         config.Save(library);
@@ -211,6 +211,23 @@ internal static class Program
             Check(Wait(() => Action() is { Text: "Fokus", CanActivate: true }), "running switches to Fokus");
             var repeat = dashboard.RunProfile(profile);
             Check(Wait(() => repeat.IsCompletedSuccessfully), "repeat profile skips running process");
+            var gated = profile.Steps.Single() with { Confirm = true };
+            foreach (var answer in new[] { DialogResult.Cancel, DialogResult.OK })
+            {
+                int prompts = 0;
+                using var timer = new System.Windows.Forms.Timer { Interval = 50 };
+                timer.Tick += (_, _) =>
+                {
+                    var dialog = dashboard.OwnedForms.FirstOrDefault(f => f.Text == "Startprofil fortsetzen");
+                    if (dialog == null) return;
+                    prompts++;
+                    dialog.DialogResult = prompts == 1 ? answer : DialogResult.Cancel;
+                };
+                timer.Start();
+                var run = dashboard.RunProfile(new StartProfile("Manuell", [gated, gated]));
+                Check(Wait(() => run.IsCompletedSuccessfully) && prompts == (answer == DialogResult.OK ? 2 : 1),
+                    "manual confirmation gates the next step: " + answer);
+            }
             var external = new Processes([tool]).Inspect(tool);
             Check(external.CanFocus && external.Pid == child.Id && IsIconic(external.Window),
                 "independent scan finds minimized window by full EXE path");
