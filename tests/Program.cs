@@ -344,18 +344,26 @@ internal static class Program
             Example("Traffic", "Traffic.exe", Phase.Ready),
             Example("Wetter", "Wetter.exe", Phase.Unknown)
         ];
+        foreach (int dpi in new[] { 96, 120, 144, 192 })
+        {
+            Check(DashboardLayout.Columns((1080 - 36 - 20) * dpi / 96, 10 * dpi / 96, dpi, 100, false) == 7,
+                $"seven columns in example with scrollbar at {dpi} DPI");
+        }
         foreach (int dpi in new[] { 96, 120, 144 })
+        {
             Check(DashboardLayout.Columns(1918 - 36 * dpi / 96, 10 * dpi / 96, dpi, 100, false) == 7,
                 $"seven columns at Full HD and {dpi} DPI");
-        form.Size = new Size(1024, 540);
+        }
+        form.ClientSize = form.LogicalToDeviceUnits(new Size(1080, 540));
         form.Render(examples);
         Capture("Beispiel");
         var grid = form.Controls.OfType<Panel>().Single();
         ToolCard[] VisibleCards() => grid.Controls.OfType<ToolCard>().Where(c => c.Visible)
             .OrderBy(c => c.Top).ThenBy(c => c.Left).ToArray();
         int Count() => VisibleCards().Length;
-        Check(Count() == 13 && VisibleCards().Select(c => c.Top).Distinct().Count() == 2,
-            "13 cards in two rows");
+        int rows = VisibleCards().Select(c => c.Top).Distinct().Count();
+        Check(Count() == 13 && rows == 2,
+            $"13 cards in two rows (actual: {Count()} cards, {rows} rows, {form.DeviceDpi} DPI, grid {grid.ClientSize})");
         Check(VisibleCards()[1].Text == "Aktiv" && !VisibleCards()[1].CanActivate,
             "background-only tool has no dead focus button");
         var search = form.Controls.OfType<TextBox>().Single();
@@ -368,7 +376,7 @@ internal static class Program
         ButtonNamed("Alle").PerformClick();
         var zoom = form.Controls.OfType<TrackBar>().Single();
         zoom.Value = 150;
-        form.ClientSize = new Size(740, 540);
+        form.ClientSize = form.LogicalToDeviceUnits(new Size(740, 540));
         Capture("Kompakt");
         Check(grid.VerticalScroll.Visible && !grid.HorizontalScroll.Visible,
             "narrow layout scrolls vertically only");
@@ -379,7 +387,7 @@ internal static class Program
         search.Clear();
         Check(Count() == 13 && grid.VerticalScroll.Visible, "all cards return after clearing search");
 
-        form.Size = new Size(1024, 540);
+        form.ClientSize = form.LogicalToDeviceUnits(new Size(1080, 540));
         zoom.Value = 100;
         zoom.Value = 70;
         Check(VisibleCards().All(c => c.Top == 0 || c.Top > c.Height) &&
