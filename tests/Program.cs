@@ -212,21 +212,14 @@ internal static class Program
             var repeat = dashboard.RunProfile(profile);
             Check(Wait(() => repeat.IsCompletedSuccessfully), "repeat profile skips running process");
             var gated = profile.Steps.Single() with { Confirm = true };
-            foreach (var answer in new[] { DialogResult.Cancel, DialogResult.OK })
+            foreach (bool proceed in new[] { false, true })
             {
                 int prompts = 0;
-                using var timer = new System.Windows.Forms.Timer { Interval = 50 };
-                timer.Tick += (_, _) =>
-                {
-                    var dialog = dashboard.OwnedForms.FirstOrDefault(f => f.Text == "Startprofil fortsetzen");
-                    if (dialog == null) return;
-                    prompts++;
-                    dialog.DialogResult = prompts == 1 ? answer : DialogResult.Cancel;
-                };
-                timer.Start();
-                var run = dashboard.RunProfile(new StartProfile("Manuell", [gated, gated]));
-                Check(Wait(() => run.IsCompletedSuccessfully) && prompts == (answer == DialogResult.OK ? 2 : 1),
-                    "manual confirmation gates the next step: " + answer);
+                // Keep the automated publish run independent of modal windows.
+                bool Confirm(string title) => ++prompts == 1 && proceed;
+                var run = dashboard.RunProfile(new StartProfile("Manuell", [gated, gated]), Confirm);
+                Check(Wait(() => run.IsCompletedSuccessfully) && prompts == (proceed ? 2 : 1),
+                    "manual confirmation gates the next step: " + proceed);
             }
             var external = new Processes([tool]).Inspect(tool);
             Check(external.CanFocus && external.Pid == child.Id && IsIconic(external.Window),
