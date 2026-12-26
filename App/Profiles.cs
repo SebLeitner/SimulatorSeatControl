@@ -117,7 +117,22 @@ internal sealed partial class MainWindow
         }
     }
 
-    internal async Task RunProfile(StartProfile profile)
+    private bool ConfirmStep(string title)
+    {
+        using var prompt = DialogWindow("Startprofil fortsetzen", 460, 162);
+        prompt.Controls.Add(new Label
+        {
+            Text = $"Ist „{title}“ bereit?", UseMnemonic = false, AutoEllipsis = true,
+            Bounds = new Rectangle(D(18), D(18), D(424), D(80))
+        });
+        DialogButtons(prompt, 460, 162);
+        ((Button)prompt.AcceptButton!).Text = "Weiter";
+        return prompt.ShowDialog(this) == DialogResult.OK;
+    }
+
+    internal Task RunProfile(StartProfile profile) => RunProfile(profile, ConfirmStep);
+
+    internal async Task RunProfile(StartProfile profile, Func<string, bool> confirm)
     {
         if (launching != null) return;
         using var cancel = new CancellationTokenSource();
@@ -155,18 +170,7 @@ internal sealed partial class MainWindow
                         await Task.Delay(750, token);
                     }
                 }
-                if (step.Confirm)
-                {
-                    using var prompt = DialogWindow("Startprofil fortsetzen", 460, 162);
-                    prompt.Controls.Add(new Label
-                    {
-                        Text = $"Ist „{card.Title}“ bereit?", UseMnemonic = false, AutoEllipsis = true,
-                        Bounds = new Rectangle(D(18), D(18), D(424), D(80))
-                    });
-                    DialogButtons(prompt, 460, 162);
-                    ((Button)prompt.AcceptButton!).Text = "Weiter";
-                    if (prompt.ShowDialog(this) != DialogResult.OK) throw new OperationCanceledException();
-                }
+                if (step.Confirm && !confirm(card.Title)) throw new OperationCanceledException();
                 done++;
                 await Task.Yield();
             }
