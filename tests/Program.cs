@@ -45,6 +45,12 @@ internal static class Program
                 Console.WriteLine($"::notice::{passed} checks passed.");
             Console.WriteLine($"{passed} checks passed.");
         }
+        catch (Exception ex) when (CI)
+        {
+            string detail = ex.ToString().Replace("%", "%25").Replace("\r", "%0D").Replace("\n", "%0A");
+            Console.WriteLine($"::error::After {lastPassed} - {detail}");
+            throw;
+        }
         finally
         {
             File.Delete(probe);
