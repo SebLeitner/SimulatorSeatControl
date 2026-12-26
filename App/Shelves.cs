@@ -40,12 +40,14 @@ internal sealed partial class MainWindow
         };
         stopProfile.Click += async (_, _) => await ChooseRunToStop();
         Controls.AddRange([addLink, profiles, stopProfile]);
+        tips.SetToolTip(addLink, AddCaption);
         FormClosing += (_, _) => launching?.Cancel();
     }
 
     private void SelectShelf(Shelf shelf)
     {
         current = shelf;
+        tips.SetToolTip(addLink, AddCaption);
         filter = 0;
         search.Clear();
         Arrange(true);
@@ -65,7 +67,6 @@ internal sealed partial class MainWindow
             x = tab.Right + D(4);
         }
         addLink.SetBounds(x + D(5), D(63), D(38), D(36));
-        tips.SetToolTip(addLink, AddCaption);
         profiles.SetBounds(ClientSize.Width - margin - D(160), D(63), D(160), D(36));
         stopProfile.SetBounds(profiles.Left - D(164), D(63), D(156), D(36));
         stopProfile.Visible = stopProfile.Left >= addLink.Right + D(6);

@@ -5,10 +5,19 @@ using SeatControl;
 internal static class Program
 {
     private static int passed;
+    private static volatile string lastPassed = "none";
+    private static readonly bool CI = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
 
     [STAThread]
     static void Main(string[] args)
     {
+        // An exception inside a window callback must not open WinForms' modal error dialog.
+        Application.ThreadException += (_, e) =>
+        {
+            Console.Error.WriteLine(e.Exception);
+            if (CI) Report(e.Exception);
+            Environment.Exit(1);
+        };
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -17,6 +26,13 @@ internal static class Program
             Probe();
             return;
         }
+
+        // Surface a stalled UI test before the runner drops all diagnostics at the job timeout.
+        using var watchdog = CI ? new System.Threading.Timer(_ =>
+        {
+            Console.WriteLine($"::error::Windows tests timed out. Last passed: {lastPassed}");
+            Environment.Exit(1);
+        }, null, TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan) : null;
 
         string root = Directory.CreateTempSubdirectory("Seat Tests ").FullName;
         string folder = Path.Combine(root, "Tools");
@@ -27,13 +43,18 @@ internal static class Program
             TestLibrary(root, probe);
             TestLinks(folder, probe);
             TestWindow(root, folder, probe);
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            if (CI)
                 Console.WriteLine("::notice::Window and profile tests passed");
             TestDashboard(folder);
             TestMonitorLock(folder);
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            if (CI)
                 Console.WriteLine($"::notice::{passed} checks passed.");
             Console.WriteLine($"{passed} checks passed.");
+        }
+        catch (Exception ex) when (CI)
+        {
+            Report(ex);
+            throw;
         }
         finally
         {
@@ -42,15 +63,22 @@ internal static class Program
         }
     }
 
+    private static void Report(Exception ex)
+    {
+        string detail = ex.ToString().Replace("%", "%25").Replace("\r", "%0D").Replace("\n", "%0A");
+        Console.WriteLine($"::error::After {lastPassed} - {detail}");
+    }
+
     private static void Check(bool success, string name)
     {
         if (!success)
         {
-            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            if (CI)
                 Console.WriteLine($"::error::FAILED: {name}");
             throw new Exception($"FAILED: {name}");
         }
         Console.WriteLine($"PASS: {name}");
+        lastPassed = name;
         passed++;
     }
 
