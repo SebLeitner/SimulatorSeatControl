@@ -361,8 +361,9 @@ internal static class Program
         ToolCard[] VisibleCards() => grid.Controls.OfType<ToolCard>().Where(c => c.Visible)
             .OrderBy(c => c.Top).ThenBy(c => c.Left).ToArray();
         int Count() => VisibleCards().Length;
-        Check(Count() == 13 && VisibleCards().Select(c => c.Top).Distinct().Count() == 2,
-            "13 cards in two rows");
+        int rows = VisibleCards().Select(c => c.Top).Distinct().Count();
+        Check(Count() == 13 && rows == 2,
+            $"13 cards in two rows (actual: {Count()} cards, {rows} rows, {form.DeviceDpi} DPI, grid {grid.ClientSize})");
         Check(VisibleCards()[1].Text == "Aktiv" && !VisibleCards()[1].CanActivate,
             "background-only tool has no dead focus button");
         var search = form.Controls.OfType<TextBox>().Single();
