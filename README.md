@@ -79,7 +79,7 @@ lokalen Einstellungen erhalten; die Sperre selbst ist bei jedem Programmstart zu
   oder sich nicht zuverlässig verschieben lassen. Für einen vertraulichen Stream eine
   Spiel-/Fensteraufnahme statt einer Bildschirmaufnahme verwenden.
 
-## OBS · Joystick-Hotkeys (ab 0.4.0)
+## OBS · Joystick-Hotkeys (ab 0.4.0, Push-to-Talk ab 0.4.1)
 
 Damit kannst du z. B. den Jabra-Lautsprecher **nur im Stream** stumm- und wieder einschalten,
 ohne den Simulator zu verlassen. Keine Tastatur-Simulation, kein JoyToKey und kein
@@ -91,7 +91,9 @@ zusätzliches Plug-in für OBS Studio ab Version 28 erforderlich.
    und Port (Standard 4455) sowie das Kennwort prüfen. Authentifizierung aktiviert lassen.
 3. In SeatControl oben neben dem Plusknopf auf **OBS** klicken. Port und Kennwort eintragen,
    **Quellen laden** anklicken. Die Liste enthält audiofähige OBS-Quellen einschließlich globaler Audioquellen.
-4. Quelle und Aktion (**Umschalten**, **Stumm** oder **Ton an**) auswählen. Auf **Taste lernen**
+4. Quelle und Aktion auswählen. **Halten (Push-to-Talk)** ist ab 0.4.1 die Standardaktion:
+   solange die Joystick-Taste gedrückt ist, hört der Stream diese Quelle. Beim Loslassen wird
+   sie stumm. Alternativ **Umschalten**, **Stumm** oder **Ton an**. Auf **Taste lernen**
    klicken und die gewünschte physische Joystick-Taste drücken. Ggf. zunächst drücken/loslassen
    und erneut drücken, damit ein erster HID-Report als Ausgangszustand erfasst wird.
 5. **Hinzufügen** anklicken; weitere Buttons können einzeln belegt werden. Eine Zuordnung
@@ -99,16 +101,28 @@ zusätzliches Plug-in für OBS Studio ab Version 28 erforderlich.
 6. **Joystick-Hotkeys aktivieren** anhaken und **Speichern**. SeatControl kann minimiert bleiben.
    Der Status der letzten OBS-Aktion wird in SeatControl angezeigt (auch im Tooltip des OBS-Knopfs).
 
+**Für eine vorhandene Jabra-Belegung:** Zuordnung in der Liste auswählen, Quellen laden,
+**Halten (Push-to-Talk)** einstellen, **Ersetzen** und **Speichern**. Vorhandene Umschalt-Zuordnungen
+werden nicht automatisch geändert.
+
 SeatControl empfängt Standard-HID-Button-Reports von Joysticks, Gamepads und Multi-Axis-Controllern
-im Hintergrund über Windows Raw Input. Eine gehaltene Taste löst nicht wiederholt aus; Loslassen
-löst nichts aus. Die Lernansicht pausiert alle gespeicherten Zuordnungen. Nicht jede Sondertaste,
+im Hintergrund über Windows Raw Input. Eine gehaltene Taste löst nicht wiederholt aus; bei
+PTT löst Loslassen die Stummschaltung aus, bei den anderen Aktionen nichts. Bei USB-Trennung
+werden gehaltene Tasten als losgelassen behandelt. Die Lernansicht pausiert alle gespeicherten Zuordnungen. Nicht jede Sondertaste,
 Achse, POV-Richtung oder herstellerspezifische HID-Schnittstelle ist ein Standard-HID-Button.
 Bei USB-Port-Wechseln kann Windows eine neue Geräte-ID vergeben; dann erneut lernen.
 Eine Taste kann gleichzeitig MSFS steuern; eine unerwünschte Zuordnung im Simulator entfernen.
 
-OBS muss lokal laufen. Jede Aktion verbindet sich neu, auch nach einem OBS-Neustart. Bei einer
-laufenden Aktion werden weitere Tastendrücke nicht gepuffert, und es wird niemals automatisch
-ein Toggle wiederholt. Bei Fehler/Timeout den tatsächlichen Stummzustand in OBS prüfen.
+OBS muss lokal laufen. PTT hält eine WebSocket-Verbindung offen, setzt beim Start alle
+PTT-Quellen auf stumm und synchronisiert beim Verbindungsabbruch erneut den aktuellen Sollzustand.
+Ein Loslassen während eines laufenden Einschaltbefehls wird danach abgearbeitet. Mehrere
+PTT-Tasten für dieselbe Quelle öffnen sie, solange mindestens eine davon gehalten wird;
+PTT und andere Aktionen dürfen dieselbe Quelle nicht gemeinsam steuern. Während PTT aktiv
+ist, stellt SeatControl den Sollzustand auch nach manuellen Änderungen in OBS wieder her.
+Beim Öffnen der Einstellungen, Deaktivieren oder regulären Schließen versucht SeatControl,
+alle PTT-Quellen stummzuschalten. Bei nicht erreichbarem OBS, Programmabsturz oder erzwungenem
+Beenden ist die Stummschaltung nicht garantiert – dann den Zustand direkt in OBS prüfen.
+Andere Aktionen verbinden sich pro Tastendruck neu; ein Toggle wird niemals automatisch wiederholt.
 Bei Umbenennung oder Wechsel der Szenensammlung die Zuordnung ggf. aktualisieren.
 Der Lautsprecher in Windows bleibt hörbar – nur die OBS-Quelle wird geschaltet. Der OBS-Knopf
 zeigt aktivierte Hotkeys an, keine permanente Serververbindung. Das Kennwort wird per Windows

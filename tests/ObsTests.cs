@@ -12,13 +12,17 @@ internal static class ObsTests
     {
         var edges = new ButtonEdges();
         check(edges.Update(0, [1]).Length == 0 && edges.Update(0, [1]).Length == 0,
-            "held button at device arrival never fires");
-        check(edges.Update(0, []).Length == 0 && edges.Update(0, [1, 80]).SequenceEqual([1, 80]),
-            "only new button edges including usages above 32 fire");
+            "held button at device arrival never activates");
+        check(edges.Update(0, []).SequenceEqual([new ButtonTransition(1, false)]) &&
+            edges.Update(0, [1, 80]).SequenceEqual([new ButtonTransition(1, true), new ButtonTransition(80, true)]),
+            "press and release edges include usages above 32");
         check(edges.Update(7, [1]).Length == 0 && edges.Update(0, [1, 80]).Length == 0,
-            "independent report baselines prevent repeated toggles");
-        check(edges.Update(0, []).Length == 0 && edges.Update(0, [80]).SequenceEqual([80]),
-            "release and second press fires once");
+            "independent report baselines prevent repeated key events");
+        check(edges.Update(0, []).SequenceEqual([new ButtonTransition(1, false), new ButtonTransition(80, false)]) &&
+            edges.Update(0, [80]).SequenceEqual([new ButtonTransition(80, true)]),
+            "release and second press each fire once");
+        check(edges.ReleaseAll().OrderBy(x => x.Report).SequenceEqual([(0, 80), (7, 1)]) &&
+            edges.ReleaseAll().Length == 0, "disconnect releases all held buttons in all report IDs");
 
         var button = new JoystickButton(@"\\?\HID#VID_1234&PID_5678#DeviceA", 0, 80);
         check(button.Matches(button with { Device = button.Device.ToLowerInvariant() }) &&
@@ -45,12 +49,90 @@ internal static class ObsTests
             "SvhmwXNzO06U7yAKtf/rUiyo1JxDr4kvOrzNwF7knJM=", "OBS challenge-response known SHA256 vector");
         // Exercise the real network client against a local, dependency-free WebSocket peer.
         Protocol(binding, check).GetAwaiter().GetResult();
+        HoldBehavior(binding with { Action = ObsAction.PushToTalk }, check).GetAwaiter().GetResult();
+        check(ObsSettings.Conflicts(binding, binding with { Action = ObsAction.PushToTalk }) &&
+            !ObsSettings.Conflicts(binding, binding with { Action = ObsAction.PushToTalk, Source = "Other" }),
+            "PTT rejects conflicting actions on same audio source");
 
         using var form = new MainWindow(folder, monitor: false);
         form.Show();
         check(form.Controls.OfType<Button>().Any(b => b.Text == "OBS" && b.Visible),
             "OBS settings button is visible");
         form.Close();
+    }
+
+    private sealed record PendingMute(string Source, bool Muted, TaskCompletionSource Ack);
+
+    private sealed class TestMuteSession(System.Threading.Channels.Channel<PendingMute> requests) : IObsMuteSession
+    {
+        public async Task SetMuteAsync(string source, bool muted, CancellationToken token)
+        {
+            var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await requests.Writer.WriteAsync(new PendingMute(source, muted, ack), token).ConfigureAwait(false);
+            await ack.Task.WaitAsync(token).ConfigureAwait(false);
+        }
+        public void Dispose() { }
+    }
+
+    private static async Task HoldBehavior(ObsBinding binding, Action<bool, string> check)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var queue = System.Threading.Channels.Channel.CreateUnbounded<PendingMute>();
+        int connections = 0;
+        var second = binding with { Button = binding.Button with { Usage = 81 } };
+        var controller = new ObsHoldController([binding, second], _ =>
+        {
+            Interlocked.Increment(ref connections);
+            return Task.FromResult<IObsMuteSession>(new TestMuteSession(queue));
+        }, _ => { });
+
+        async Task<PendingMute> Next() => await queue.Reader.ReadAsync(timeout.Token).ConfigureAwait(false);
+        try
+        {
+            var initial = await Next().ConfigureAwait(false);
+            check(initial.Source == binding.Source && initial.Muted, "PTT starts muted before any press");
+            initial.Ack.SetResult();
+
+            controller.ButtonChanged(binding.Button, true);
+            var down = await Next().ConfigureAwait(false);
+            check(!down.Muted, "PTT press explicitly unmutes");
+            // Release before the first OBS command even receives an acknowledgement.
+            controller.ButtonChanged(binding.Button, false);
+            down.Ack.SetResult();
+            var up = await Next().ConfigureAwait(false);
+            check(up.Muted, "PTT release during in-flight unmute is not lost");
+            up.Ack.SetResult();
+
+            controller.ButtonChanged(binding.Button, true);
+            var held = await Next().ConfigureAwait(false);
+            check(!held.Muted, "PTT second press unmutes again");
+            controller.ButtonChanged(second.Button, true);
+            controller.ButtonChanged(binding.Button, false);
+            held.Ack.SetResult();
+            await Task.Delay(80, timeout.Token).ConfigureAwait(false);
+            check(!queue.Reader.TryRead(out _), "second held binding keeps the same source open");
+            controller.ButtonChanged(second.Button, false);
+            var release = await Next().ConfigureAwait(false);
+            check(release.Muted, "last release mutes shared source");
+
+            // Simulate transport breaking after the mute was requested. The next
+            // session must retry the *current* muted state, never replay the press.
+            release.Ack.SetException(new IOException("test disconnect"));
+            var retry = await Next().ConfigureAwait(false);
+            check(retry.Muted && Volatile.Read(ref connections) >= 2, "PTT reconnect reapplies current mute state");
+            retry.Ack.SetResult();
+
+            controller.ButtonChanged(binding.Button, true);
+            var finalPress = await Next().ConfigureAwait(false);
+            check(!finalPress.Muted, "reconnected PTT accepts next press");
+            var stopping = controller.StopAsync();
+            finalPress.Ack.SetResult();
+            var finalMute = await Next().ConfigureAwait(false);
+            check(finalMute.Muted, "closing while held explicitly mutes");
+            finalMute.Ack.SetResult();
+            check(await stopping.ConfigureAwait(false), "shutdown waits for confirmed mute");
+        }
+        finally { await controller.StopAsync().ConfigureAwait(false); }
     }
 
     private static async Task Protocol(ObsBinding binding, Action<bool, string> check)
@@ -69,6 +151,8 @@ internal static class ObsTests
             check(await client.ExecuteAsync(binding, token).ConfigureAwait(false), "OBS toggle returns actual muted state");
             check(!await client.ExecuteAsync(binding with { Action = ObsAction.Unmute }, token).ConfigureAwait(false),
                 "OBS explicit unmute requests false");
+            await client.SetMuteAsync(binding.Source, true, token).ConfigureAwait(false);
+            check(true, "OBS explicit mute request acknowledged");
             await server.ConfigureAwait(false);
         }
         finally { listener.Stop(); }
@@ -114,7 +198,7 @@ internal static class ObsTests
             throw new InvalidDataException("OBS auth mismatch");
         await Reply(2, new { negotiatedRpcVersion = 1 });
         int toggles = 0, sets = 0;
-        while (sets == 0)
+        while (sets < 2)
         {
             var request = await Read().ConfigureAwait(false);
             if (request.GetProperty("op").GetInt32() != 6) throw new InvalidDataException("Expected OBS request");
@@ -141,7 +225,7 @@ internal static class ObsTests
                     break;
                 case "SetInputMute":
                     if (args.GetProperty("inputName").GetString() != "Jabra Speaker" ||
-                        args.GetProperty("inputMuted").GetBoolean() || toggles != 1)
+                        args.GetProperty("inputMuted").GetBoolean() != (sets == 1) || toggles != 1)
                         throw new InvalidDataException("Wrong target, mute value or duplicate toggle");
                     sets++;
                     break;

@@ -5,7 +5,9 @@ internal sealed partial class MainWindow
     private readonly ActionButton obsButton = new("OBS");
     private JoystickInput? joystick;
     private ObsHotkeyDialog? obsDialog;
-    private bool obsBusy, obsDisposed;
+    private bool obsBusy, obsDisposed, obsEditing, obsClosing, obsCloseReady;
+    private ObsHoldController? obsHold;
+    private Task<bool>? obsHoldStopping;
     private CancellationTokenSource? obsOperation;
     private string obsStatus = "Noch keine OBS-Aktion ausgeführt.";
 
@@ -13,10 +15,26 @@ internal sealed partial class MainWindow
     {
         obsButton.BackColor = Ui.Bar;
         obsButton.AccessibleName = "OBS Joystick-Hotkeys";
-        obsButton.Click += (_, _) => EditObsHotkeys();
+        obsButton.Click += async (_, _) => await EditObsHotkeysAsync();
         Controls.Add(obsButton);
         RefreshObsButton();
-        if (monitor) Shown += (_, _) => RefreshJoystick();
+        if (monitor) Shown += (_, _) => { RefreshJoystick(); StartObsHold(); };
+        FormClosing += async (_, e) =>
+        {
+            if (obsCloseReady || (obsHold == null && obsHoldStopping?.IsCompleted != false)) return;
+            e.Cancel = true;
+            if (obsClosing) return;
+            obsClosing = true;
+            obsButton.Enabled = false;
+            await Task.Yield(); // Do not call Close recursively inside the original FormClosing event.
+            bool muted = await StopObsHoldAsync();
+            if (IsDisposed || Disposing) return;
+            if (!muted && e.CloseReason == CloseReason.UserClosing)
+                MessageBox.Show(this, "OBS hat die Stummschaltung nicht bestätigt. Bitte die PTT-Quelle in OBS stummschalten.",
+                    "OBS Push-to-Talk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            obsCloseReady = true;
+            Close();
+        };
     }
 
     private void RefreshObsButton()
@@ -48,13 +66,59 @@ internal sealed partial class MainWindow
         return joystick != null;
     }
 
-    private void EditObsHotkeys()
+    private void StartObsHold()
     {
-        using var dialog = new ObsHotkeyDialog(settings.Obs, obsStatus);
-        obsDialog = dialog;
-        dialog.SetInputAvailable(RefreshJoystick());
+        if (obsDisposed || obsClosing || !settings.Obs.Enabled || obsHold != null) return;
+        var config = settings.Obs;
+        if (!config.Bindings.Any(b => b.Action == ObsAction.PushToTalk)) return;
+        obsHold = new ObsHoldController(config.Bindings,
+            async token => await ObsConnection.OpenAsync(config.Port,
+                ObsPassword.Unprotect(config.PasswordProtected), token).ConfigureAwait(false), PublishHoldStatus);
+    }
+
+    private void PublishHoldStatus(string message)
+    {
+        if (obsDisposed || !IsHandleCreated || IsDisposed) return;
         try
         {
+            BeginInvoke(() =>
+            {
+                if (obsDisposed || obsEditing || obsClosing || Disposing || IsDisposed) return;
+                obsStatus = message;
+                Notify(obsStatus);
+                RefreshObsButton();
+            });
+        }
+        catch (InvalidOperationException) { /* Window closing */ }
+    }
+
+    private Task<bool> StopObsHoldAsync()
+    {
+        if (obsHold != null)
+        {
+            obsHoldStopping = obsHold.StopAsync();
+            obsHold = null;
+        }
+        return obsHoldStopping ?? Task.FromResult(true);
+    }
+
+    private async Task EditObsHotkeysAsync()
+    {
+        if (obsEditing || obsClosing) return;
+        obsEditing = true;
+        obsButton.Enabled = false;
+        try
+        {
+            // Editing or disabling a PTT mapping must release every currently open source.
+            bool muted = await StopObsHoldAsync();
+            if (obsDisposed || obsClosing || IsDisposed) return;
+            if (!muted)
+                MessageBox.Show(this, "OBS hat die Stummschaltung nicht bestätigt. Prüfe den Zustand der PTT-Quelle in OBS.",
+                    "OBS Push-to-Talk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            obsHoldStopping = null;
+            using var dialog = new ObsHotkeyDialog(settings.Obs, obsStatus);
+            obsDialog = dialog;
+            dialog.SetInputAvailable(RefreshJoystick());
             if (dialog.ShowDialog(this) == DialogResult.OK && dialog.Result != null)
             {
                 settings.Obs = dialog.Result;
@@ -66,18 +130,29 @@ internal sealed partial class MainWindow
         finally
         {
             obsDialog = null;
-            RefreshJoystick();
+            obsEditing = false;
+            if (!obsDisposed && !obsClosing && !IsDisposed)
+            {
+                obsButton.Enabled = true;
+                RefreshJoystick();
+                StartObsHold();
+            }
         }
     }
 
-    private async void OnJoystickButton(JoystickButton button)
+    private async void OnJoystickButton(JoystickButton button, bool pressed)
     {
-        if (obsDisposed) return;
-        // Never control OBS while learning/editing a button, even if a saved binding matches.
-        if (obsDialog != null) { obsDialog.Learned(button); return; }
-        if (!settings.Obs.Enabled || obsBusy) return;
+        if (obsDisposed || obsClosing) return;
+        if (obsDialog != null) { if (pressed) obsDialog.Learned(button); return; }
+        if (obsEditing || !settings.Obs.Enabled) return;
         var binding = settings.Obs.Bindings.FirstOrDefault(b => b.Button.Matches(button));
         if (binding == null) return;
+        if (binding.Action == ObsAction.PushToTalk)
+        {
+            obsHold?.ButtonChanged(button, pressed);
+            return;
+        }
+        if (!pressed || obsBusy) return;
 
         obsBusy = true;
         using var operation = new CancellationTokenSource(TimeSpan.FromSeconds(4));
@@ -107,6 +182,7 @@ internal sealed partial class MainWindow
     {
         obsDisposed = true;
         obsOperation?.Cancel();
+        _ = StopObsHoldAsync(); // Normal window closing awaits this above; disposal is a best-effort fallback.
         joystick?.Dispose();
         joystick = null;
     }
@@ -162,12 +238,12 @@ internal sealed class ObsHotkeyDialog : Form
         LabelAt("Aktion", 465, 125, 167, 24);
         Place(source, 18, 149, 433, 30);
         Place(action, 465, 149, 167, 30);
-        action.Items.AddRange(new object[] { "Umschalten", "Stumm", "Ton an" });
-        action.SelectedIndex = 0;
+        action.Items.AddRange(Enum.GetValues<ObsAction>().Select(a => (object)ObsBinding.Caption(a)).ToArray());
+        action.SelectedIndex = (int)ObsAction.PushToTalk;
         Place(learn, 18, 192, 140, 34);
         Place(learned, 171, 192, 461, 34);
         learned.Text = "Noch keine Taste gewählt";
-        LabelAt("Taste gegebenenfalls einmal drücken und loslassen, dann erneut drücken.", 18, 232, 614, 22);
+        LabelAt("Halten (PTT): drücken = Ton an, loslassen = stumm. Lernmodus ggf. zweimal drücken.", 18, 232, 614, 22);
         Place(add, 18, 260, 140, 34);
         Place(replace, 168, 260, 140, 34);
         Place(remove, 492, 260, 140, 34);
@@ -312,6 +388,11 @@ internal sealed class ObsHotkeyDialog : Form
             return;
         }
         var binding = new ObsBinding(captured, selected, (ObsAction)action.SelectedIndex);
+        if (bindings.Where((_, i) => i != index).Any(b => ObsSettings.Conflicts(b, binding)))
+        {
+            status.Text = "PTT und andere Aktionen dürfen dieselbe OBS-Quelle nicht gemeinsam steuern.";
+            return;
+        }
         if (index >= 0) bindings[index] = binding;
         else { index = bindings.Count; bindings.Add(binding); }
         RefreshMappings();

@@ -20,19 +20,31 @@ internal sealed record JoystickButton(string Device, int Report, int Usage)
     }
 }
 
+internal readonly record struct ButtonTransition(int Usage, bool Pressed);
+
 internal sealed class ButtonEdges
 {
     private readonly Dictionary<int, HashSet<int>> previous = new();
 
-    // Establish a baseline for each report ID. Never toggle on the first report of
+    // Establish a baseline for each report ID. Never activate on the first report of
     // a newly attached device (it may already have a button held down).
-    public int[] Update(int report, IEnumerable<int> usages)
+    public ButtonTransition[] Update(int report, IEnumerable<int> usages)
     {
         var current = usages.ToHashSet();
-        int[] down = previous.TryGetValue(report, out var old)
-            ? current.Except(old).Order().ToArray() : [];
+        ButtonTransition[] changes = previous.TryGetValue(report, out var old)
+            ? old.Except(current).Order().Select(u => new ButtonTransition(u, false))
+                .Concat(current.Except(old).Order().Select(u => new ButtonTransition(u, true))).ToArray()
+            : [];
         previous[report] = current;
-        return down;
+        return changes;
+    }
+
+    // USB removal is equivalent to releasing every held button.
+    public (int Report, int Usage)[] ReleaseAll()
+    {
+        var held = previous.SelectMany(p => p.Value.Select(u => (p.Key, u))).ToArray();
+        previous.Clear();
+        return held;
     }
 }
 
@@ -44,14 +56,14 @@ internal sealed class JoystickInput : NativeWindow, IDisposable
     private const int HidSuccess = 0x00110000;
     private static readonly ushort[] Usages = [4, 5, 8]; // joystick, gamepad, multi-axis controller
     private readonly Dictionary<IntPtr, Device> devices = new();
-    private readonly Action<JoystickButton> pressed;
+    private readonly Action<JoystickButton, bool> changed;
     private bool registered;
 
     private sealed record Device(string Path, byte[] Preparsed, uint MaxButtons, ButtonEdges Edges);
 
-    public JoystickInput(Action<JoystickButton> pressed)
+    public JoystickInput(Action<JoystickButton, bool> changed)
     {
-        this.pressed = pressed;
+        this.changed = changed;
         CreateHandle(new CreateParams { Caption = "SeatControl joystick input", Parent = new IntPtr(-3) });
         var registrations = Usages.Select(u => new RawDevice(1, u, InputSink | DevNotify, Handle)).ToArray();
         if (!RegisterRawInputDevices(registrations, (uint)registrations.Length, (uint)Marshal.SizeOf<RawDevice>()))
@@ -68,7 +80,9 @@ internal sealed class JoystickInput : NativeWindow, IDisposable
         if (m.Msg == WmDeviceChange)
         {
             // Both removal and arrival invalidate handles and held-button baselines.
-            devices.Remove(m.LParam);
+            if (devices.Remove(m.LParam, out var device))
+                foreach (var (report, usage) in device.Edges.ReleaseAll())
+                    changed(new JoystickButton(device.Path, report, usage), false);
         }
         else if (m.Msg == WmInput)
         {
@@ -106,8 +120,8 @@ internal sealed class JoystickInput : NativeWindow, IDisposable
                 // HID reports include a report ID byte (zero if there are no numbered reports).
                 if (HidP_GetUsages(0, 9, 0, usages, ref length, device.Preparsed, report, (uint)reportSize) != HidSuccess ||
                     length > device.MaxButtons) continue;
-                foreach (int button in device.Edges.Update(report[0], usages.Take((int)length).Select(u => (int)u)))
-                    pressed(new JoystickButton(device.Path, report[0], button));
+                foreach (var edge in device.Edges.Update(report[0], usages.Take((int)length).Select(u => (int)u)))
+                    changed(new JoystickButton(device.Path, report[0], edge.Usage), edge.Pressed);
             }
         }
         finally { Marshal.FreeHGlobal(memory); }
