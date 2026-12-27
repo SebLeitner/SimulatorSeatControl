@@ -5,12 +5,13 @@ using System.Text.Json;
 
 namespace SeatControl;
 
-internal enum ObsAction { Toggle, Mute, Unmute }
+internal enum ObsAction { Toggle, Mute, Unmute, PushToTalk }
 internal sealed record ObsBinding(JoystickButton Button, string Source, ObsAction Action)
 {
     public static string Caption(ObsAction action) => action switch
     {
-        ObsAction.Mute => "Stumm", ObsAction.Unmute => "Ton an", _ => "Umschalten"
+        ObsAction.Mute => "Stumm", ObsAction.Unmute => "Ton an",
+        ObsAction.PushToTalk => "Halten (Push-to-Talk)", _ => "Umschalten"
     };
 
     public override string ToString() => $"{Button.Caption} › {Source} · {Caption(Action)}";
@@ -23,6 +24,9 @@ internal sealed class ObsSettings
     public string PasswordProtected { get; set; } = "";
     public List<ObsBinding> Bindings { get; set; } = [];
 
+    public static bool Conflicts(ObsBinding a, ObsBinding b) => a.Source == b.Source &&
+        (a.Action == ObsAction.PushToTalk) != (b.Action == ObsAction.PushToTalk);
+
     public void Normalize()
     {
         if (Port is < 1 or > 65535) Port = 4455;
@@ -32,7 +36,7 @@ internal sealed class ObsSettings
             if (binding?.Button != null && !string.IsNullOrWhiteSpace(binding.Button.Device) &&
                 binding.Button.Report is >= 0 and <= 255 && binding.Button.Usage is > 0 and <= 65535 &&
                 !string.IsNullOrWhiteSpace(binding.Source) && Enum.IsDefined(binding.Action) &&
-                !valid.Any(v => v.Button.Matches(binding.Button)))
+                !valid.Any(v => v.Button.Matches(binding.Button) || Conflicts(v, binding)))
                 valid.Add(binding);
         Bindings = valid;
         if (Bindings.Count == 0) Enabled = false;
@@ -45,8 +49,8 @@ internal sealed class ObsRequestException(string message, int code) : Exception(
 }
 
 // OBS WebSocket 5.x JSON protocol; only localhost, no passwords sent in plain text.
-// Each operation establishes a fresh connection, so OBS restarts need no manual reconnect.
-internal sealed class ObsConnection : IDisposable
+// A connection can execute many sequential requests.
+internal sealed class ObsConnection : IObsMuteSession
 {
     private readonly ClientWebSocket socket = new();
 
@@ -150,10 +154,14 @@ internal sealed class ObsConnection : IDisposable
             var response = await RequestAsync("ToggleInputMute", new { inputName }, token).ConfigureAwait(false);
             return response.GetProperty("inputMuted").GetBoolean();
         }
+        if (binding.Action == ObsAction.PushToTalk) throw new InvalidOperationException("Push-to-Talk requires press/release state.");
         bool inputMuted = binding.Action == ObsAction.Mute;
-        await RequestAsync("SetInputMute", new { inputName, inputMuted }, token).ConfigureAwait(false);
+        await SetMuteAsync(inputName, inputMuted, token).ConfigureAwait(false);
         return inputMuted;
     }
+
+    public async Task SetMuteAsync(string inputName, bool inputMuted, CancellationToken token) =>
+        await RequestAsync("SetInputMute", new { inputName, inputMuted }, token).ConfigureAwait(false);
 
     public void Dispose() => socket.Dispose();
 }
