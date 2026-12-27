@@ -79,6 +79,7 @@ internal sealed partial class MainWindow : Form
         InitShelves();
         InitDashboard();
         InitMonitorLock();
+        InitObsHotkeys(monitor);
         Resize += (_, _) => Arrange();
         DpiChanged += (_, _) => BeginInvoke(() => Arrange());
         Shown += (_, _) => { Arrange(); if (monitor) watcher.Start(); };
@@ -332,7 +333,7 @@ internal sealed partial class MainWindow : Form
     protected override void Dispose(bool disposing)
     {
         if (disposing) foreach (var run in runs) run.Dispose();
-        if (disposing) { watcher.Signal(quit: true); monitorLock.Dispose(); lockMenu.Dispose(); profileMenu.Dispose(); saveTimer.Dispose(); menu.Dispose(); tips.Dispose(); }
+        if (disposing) { DisposeObsHotkeys(); watcher.Signal(quit: true); monitorLock.Dispose(); lockMenu.Dispose(); profileMenu.Dispose(); saveTimer.Dispose(); menu.Dispose(); tips.Dispose(); }
         base.Dispose(disposing);
     }
 }

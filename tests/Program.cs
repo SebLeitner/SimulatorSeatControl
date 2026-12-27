@@ -47,6 +47,7 @@ internal static class Program
                 Console.WriteLine("::notice::Window and profile tests passed");
             TestDashboard(folder);
             TestMonitorLock(folder);
+            ObsTests.Run(folder, Check);
             if (CI)
                 Console.WriteLine($"::notice::{passed} checks passed.");
             Console.WriteLine($"{passed} checks passed.");

@@ -69,7 +69,9 @@ internal sealed partial class MainWindow
         addLink.SetBounds(x + D(5), D(63), D(38), D(36));
         profiles.SetBounds(ClientSize.Width - margin - D(160), D(63), D(160), D(36));
         stopProfile.SetBounds(profiles.Left - D(164), D(63), D(156), D(36));
-        stopProfile.Visible = stopProfile.Left >= addLink.Right + D(6);
+        int obsWidth = ClientSize.Width >= D(860) ? D(96) : D(32);
+        obsButton.SetBounds(addLink.Right + D(4), D(63), obsWidth, D(36));
+        stopProfile.Visible = stopProfile.Left >= obsButton.Right + D(6);
     }
 
     private string AddCaption => current switch
