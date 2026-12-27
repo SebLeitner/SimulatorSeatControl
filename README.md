@@ -79,6 +79,42 @@ lokalen Einstellungen erhalten; die Sperre selbst ist bei jedem Programmstart zu
   oder sich nicht zuverlässig verschieben lassen. Für einen vertraulichen Stream eine
   Spiel-/Fensteraufnahme statt einer Bildschirmaufnahme verwenden.
 
+## OBS · Joystick-Hotkeys (ab 0.4.0)
+
+Damit kannst du z. B. den Jabra-Lautsprecher **nur im Stream** stumm- und wieder einschalten,
+ohne den Simulator zu verlassen. Keine Tastatur-Simulation, kein JoyToKey und kein
+zusätzliches Plug-in für OBS Studio ab Version 28 erforderlich.
+
+1. In OBS über **Quellen → + → Audioausgabeaufnahme** den Jabra anlegen (z. B. `Jabra Speaker`).
+   Wenn der Ton außerdem über Desktop-Audio aufgenommen wird, diese Doppelaufnahme vermeiden.
+2. In OBS **Werkzeuge → WebSocket-Server-Einstellungen** öffnen, den Server aktivieren
+   und Port (Standard 4455) sowie das Kennwort prüfen. Authentifizierung aktiviert lassen.
+3. In SeatControl oben neben dem Plusknopf auf **OBS** klicken. Port und Kennwort eintragen,
+   **Quellen laden** anklicken. Die Liste enthält audiofähige OBS-Quellen einschließlich globaler Audioquellen.
+4. Quelle und Aktion (**Umschalten**, **Stumm** oder **Ton an**) auswählen. Auf **Taste lernen**
+   klicken und die gewünschte physische Joystick-Taste drücken. Ggf. zunächst drücken/loslassen
+   und erneut drücken, damit ein erster HID-Report als Ausgangszustand erfasst wird.
+5. **Hinzufügen** anklicken; weitere Buttons können einzeln belegt werden. Eine Zuordnung
+   auswählen und mit **Ersetzen** ändern oder **Löschen** entfernen. Pro Geräte-Taste ist eine Zuordnung möglich.
+6. **Joystick-Hotkeys aktivieren** anhaken und **Speichern**. SeatControl kann minimiert bleiben.
+   Der Status der letzten OBS-Aktion wird in SeatControl angezeigt (auch im Tooltip des OBS-Knopfs).
+
+SeatControl empfängt Standard-HID-Button-Reports von Joysticks, Gamepads und Multi-Axis-Controllern
+im Hintergrund über Windows Raw Input. Eine gehaltene Taste löst nicht wiederholt aus; Loslassen
+löst nichts aus. Die Lernansicht pausiert alle gespeicherten Zuordnungen. Nicht jede Sondertaste,
+Achse, POV-Richtung oder herstellerspezifische HID-Schnittstelle ist ein Standard-HID-Button.
+Bei USB-Port-Wechseln kann Windows eine neue Geräte-ID vergeben; dann erneut lernen.
+Eine Taste kann gleichzeitig MSFS steuern; eine unerwünschte Zuordnung im Simulator entfernen.
+
+OBS muss lokal laufen. Jede Aktion verbindet sich neu, auch nach einem OBS-Neustart. Bei einer
+laufenden Aktion werden weitere Tastendrücke nicht gepuffert, und es wird niemals automatisch
+ein Toggle wiederholt. Bei Fehler/Timeout den tatsächlichen Stummzustand in OBS prüfen.
+Bei Umbenennung oder Wechsel der Szenensammlung die Zuordnung ggf. aktualisieren.
+Der Lautsprecher in Windows bleibt hörbar – nur die OBS-Quelle wird geschaltet. Der OBS-Knopf
+zeigt aktivierte Hotkeys an, keine permanente Serververbindung. Das Kennwort wird per Windows
+DPAPI benutzergebunden verschlüsselt in `Tools\Status\layout.json` gespeichert; auf einem
+anderen Windows-Konto/PC muss es neu eingegeben werden.
+
 ## Starten und wechseln
 
 Klicke auf die gesamte Kachel oder nutze die Leertaste. Der Hinweis beim Überfahren zeigt den vollständigen Namen, den Pfad und Details zum Status.

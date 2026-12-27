@@ -12,6 +12,7 @@ internal sealed class DashboardSettings
     public Dictionary<string, string> Titles { get; set; } = new();
     public Dictionary<string, string> Icons { get; set; } = new();
     public List<StartProfile> Profiles { get; set; } = [];
+    public ObsSettings Obs { get; set; } = new();
     public string? ProtectedMonitor { get; set; }
     public List<string> MonitorExceptions { get; set; } = [];
 
@@ -24,6 +25,8 @@ internal sealed class DashboardSettings
             var path = FileName(folder);
             if (!File.Exists(path)) return new();
             var settings = JsonSerializer.Deserialize<DashboardSettings>(File.ReadAllText(path)) ?? new();
+            settings.Obs ??= new();
+            settings.Obs.Normalize();
             settings.Titles ??= new();
             settings.Icons ??= new();
             settings.Profiles = (settings.Profiles ?? []).Where(p => p?.Steps != null && !string.IsNullOrWhiteSpace(p.Name)
